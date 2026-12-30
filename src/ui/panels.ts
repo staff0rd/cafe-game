@@ -26,14 +26,20 @@ function drawHeader(header: HTMLElement, game: Game): void {
     list.append(element("div", {}, element("dt", { textContent: name }), value));
     return value;
   };
-  const [day, cash, reputation] = ["Day", "Cash", "Reputation"].map(figure);
+  const [day, cash, reputation, served, unhappy] = ["Day", "Cash", "Reputation", "Served", "Unhappy"].map(figure);
   header.append(list);
   game.onChange(() => {
-    const { cash: held, builder: { business } } = game;
+    const { cash: held, day: trading, builder: { business } } = game;
     write(day, String(business.day));
     write(cash, money(held));
     cash.className = held < 0 ? "bad" : "";
     write(reputation, `${business.reputation.toFixed(1)} of 5 stars`);
+    reputation.parentElement!.hidden = Boolean(trading);
+    served.parentElement!.hidden = unhappy.parentElement!.hidden = !trading;
+    if (!trading) return;
+    write(served, String(trading.sales.length));
+    write(unhappy, String(trading.complaints.length));
+    unhappy.className = trading.complaints.length > 0 ? "bad" : "";
   });
 }
 

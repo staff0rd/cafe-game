@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Builder } from "../cafe/builder";
 import { newBusiness } from "../cafe/business";
+import type { Day } from "../cafe/day";
 import { Game } from "../cafe/game";
 import { addControls } from "./controls";
 import { element, money } from "./dom";
@@ -35,11 +36,11 @@ beforeEach(() => {
   document.body.append(header, floor, tip, pick, bar, panels);
   builder = new Builder(newBusiness());
   game = new Game(builder, () => 1);
-  const [trade, foot] = ["trade", "foot"].map((id) => element("div", { id }));
+  const [clock, alerts, foot, speeds] = ["clock", "alerts", "foot", "speed"].map((id) => element("div", { id }));
   const dialog = element("dialog");
-  document.body.append(trade, foot, dialog);
+  document.body.append(clock, alerts, foot, speeds, dialog);
   const closePanel = drawPanels({ header, bar, panels, tip, pick, floor }, game);
-  drawTrading({ panel: trade, foot, dialog }, game);
+  drawTrading({ clock, alerts, foot, speeds, dialog }, game);
   const tileAt = (x: number, y: number) => ({ c: Math.round(x / SCALE), r: Math.round(y / SCALE) });
   const pieceAt = (x: number, y: number) => {
     const { c, r } = tileAt(x, y);
@@ -190,15 +191,24 @@ describe("the Build panel", () => {
   });
 });
 
+/** The figures in the top-left sign that are on show. */
+const figures = (): string[] =>
+  [...document.querySelectorAll<HTMLElement>("#top dl > div")].filter((figure) => !figure.hidden).map((figure) => figure.textContent!);
+/** The signs on show, of those that come and go with the day. */
+const signs = (): string[] => ["bar", "foot", "clock", "speed"].filter((id) => !hidden(id));
+
 describe("opening for the day", () => {
   it("swaps building for the day's figures and the speed controls", () => {
     expect(document.querySelector("#foot")!.textContent).toContain("About 17 guests today. Wages and rent come to $85.");
+    expect(signs()).toEqual(["bar", "foot"]);
+    expect(figures()).toEqual(["Day1", "Cash$700", "Reputation2.8 of 5 stars"]);
     button("Build").click();
     button("Fiddle-leaf fig").click();
     button("Open for the day").click();
-    expect([hidden("bar"), hidden("trade")]).toEqual([true, false]);
+    expect(signs()).toEqual(["clock", "speed"]);
+    expect(figures()).toEqual(["Day1", "Cash$700", "Served0", "Unhappy0"]);
     expect(openPanels()).toEqual([]);
-    expect(document.querySelector("#trade")!.textContent).toContain("8:00 am");
+    expect(document.querySelector("#clock")!.textContent).toBe("8:00 amCloses 4 pm");
     expect(document.activeElement).toBe(button("1×"));
     click(1, 2);
     press("Enter", floor);
@@ -211,13 +221,23 @@ describe("opening for the day", () => {
   it("sums the day up, then goes back to building on the next day", { timeout: 60_000 }, () => {
     button("Staff").click();
     button("Open for the day").click();
-    while (!game.summary) game.advance(1);
+    let served = 0;
+    while (!game.summary) {
+      game.advance(1);
+      if (!game.day) break;
+      served = game.day.sales.length;
+      expect(figures().slice(2)).toEqual([`Served${served}`, `Unhappy${game.day.complaints.length}`]);
+    }
+    expect(served).toBeGreaterThan(0);
+    expect(signs()).toEqual([]);
+    expect(openPanels()).toEqual([]);
     const dialog = document.querySelector("dialog")!;
     expect(dialog.open).toBe(true);
     for (const words of ["Day 1 is done", "Wages−$70", "Rent−$15", "Made today"]) expect(dialog.textContent).toContain(words);
     button("Get ready for day 2").click();
     expect(dialog.open).toBe(false);
-    expect([hidden("bar"), hidden("trade")]).toEqual([false, true]);
+    expect(signs()).toEqual(["bar", "foot"]);
+    expect(figures()[2]).toMatch(/^Reputation/);
     expect(openPanels()).toEqual([]);
     expect(document.querySelector("#top")!.textContent).toContain(`Day2Cash${money(builder.business.cash)}`);
     expect(document.activeElement).toBe(button("Open for the day"));
@@ -317,9 +337,31 @@ describe("managing the cafe", () => {
   it("warns while open when something on the menu is running low", () => {
     builder.manage((business) => ({ ...business, stock: { ...business.stock, cheese: 2 } }));
     button("Open for the day").click();
-    expect([hidden("bar"), hidden("trade")]).toEqual([true, false]);
-    expect(words("trade")).toContain("Running low: cheese");
-    expect(words("trade")).not.toContain("eggs");
+    expect(words("alerts")).toBe("Running low: cheese");
+    expect(document.querySelector<HTMLElement>("#alerts p")!.hidden).toBe(false);
+    game.day = { ...game.day!, stock: { ...game.day!.stock, cheese: 20 } };
+    game.setSpeed(1);
+    expect(document.querySelector<HTMLElement>("#alerts p")!.hidden).toBe(true);
+  });
+
+  it("shows the latest complaints for a while, and none once the day is over", () => {
+    const complaints = (): string[] => [...document.querySelectorAll('#alerts [role="log"] p')].map((note) => note.textContent!);
+    const at = (clock: number, ...reasons: Day["complaints"]): void => {
+      game.day = { ...game.day!, clock, complaints: reasons };
+      game.setSpeed(1);
+    };
+    button("Open for the day").click();
+    at(10, "Waited too long");
+    expect(complaints()).toEqual(["A guest left: waited too long"]);
+    at(20, "Waited too long", "No free seat");
+    expect(complaints()).toEqual(["A guest left: waited too long", "A guest left: no free seat"]);
+    at(31, "Waited too long", "No free seat");
+    expect(complaints()).toEqual(["A guest left: no free seat"]);
+    at(32, "Waited too long", "No free seat", "No free seat", "No free seat", "Waited too long");
+    expect(complaints()).toEqual(["A guest left: no free seat", "A guest left: no free seat", "A guest left: waited too long"]);
+    game.day = undefined;
+    game.setSpeed(1);
+    expect(complaints()).toEqual([]);
   });
 });
 

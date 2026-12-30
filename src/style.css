@@ -151,10 +151,33 @@ canvas {
   box-shadow: 0 8px 24px #4a1f1040;
   pointer-events: auto;
 }
-#top {
+#signs {
   grid-area: 1 / 1 / auto / -1;
-  justify-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: inherit;
+}
+#top {
   padding: 8px 0;
+}
+#clock {
+  flex: 0 1 216px;
+  padding: 8px 16px 12px;
+}
+#clock p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+#clock p b {
+  font-size: 18px;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 #top dl {
   display: flex;
@@ -225,27 +248,42 @@ canvas {
   overflow: auto;
   padding: 8px 16px 16px;
 }
-#side {
+#foot {
   grid-area: 2 / 2 / -1 / auto;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-}
-#trade,
-#foot {
+  align-self: end;
+  justify-self: end;
   width: min(320px, 100%);
-  padding: 16px;
-}
-#trade {
-  min-height: 0;
+  max-height: 100%;
   overflow: auto;
+  padding: 16px;
+  display: grid;
+  gap: 8px;
 }
-#foot {
-  flex: none;
-  margin-top: auto;
+#speed {
+  grid-area: 4 / 1 / auto / -1;
+  justify-self: center;
+  display: flex;
+  gap: 4px;
+  padding: 8px;
 }
-#tip span {
+#speed button {
+  min-width: 64px;
+  min-height: 48px;
+  border-color: transparent;
+}
+#speed [aria-pressed="true"] {
+  background: var(--go);
+  color: #fdfbff;
+}
+#alerts > div {
+  display: grid;
+  justify-items: start;
+}
+#alerts .say {
+  margin-bottom: 8px;
+}
+#tip span,
+.say {
   display: inline-block;
   background: var(--ink);
   color: var(--panel);
@@ -253,7 +291,8 @@ canvas {
   padding: 8px 12px;
   font-size: 14px;
 }
-#tip .no {
+#tip .no,
+.say.no {
   background: var(--bad);
 }
 #pick {
@@ -264,13 +303,11 @@ canvas {
   padding: 8px 8px 8px 16px;
 }
 
-#trade,
 .page {
   display: flex;
   flex-direction: column;
   gap: 16px;
 }
-#trade > *,
 .page > * {
   flex: none;
 }
@@ -351,31 +388,6 @@ label.on input {
   display: block;
   height: 100%;
   background: var(--go);
-}
-.nums {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 8px;
-}
-.nums b {
-  display: block;
-  font-size: 26px;
-  line-height: 1.1;
-  font-variant-numeric: tabular-nums;
-}
-.ready {
-  display: grid;
-  gap: 8px;
-}
-.speed {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 8px;
-}
-.speed [aria-pressed="true"] {
-  background: var(--go);
-  border-color: var(--go);
-  color: #fdfbff;
 }
 
 .bubble {
@@ -493,18 +505,22 @@ dialog .go {
   }
   /* Always leaves some of the cafe in view above. */
   .panel,
-  #side {
+  #foot {
     max-height: min(56dvh, calc(100% - 80px));
   }
-  #side {
-    grid-area: 3 / 1;
-    align-self: end;
-    gap: 8px;
-  }
-  #trade,
   #foot {
+    grid-area: 3 / 1;
     width: 100%;
     padding: 12px;
+  }
+  #clock {
+    flex-grow: 1;
+  }
+  #speed {
+    justify-self: stretch;
+  }
+  #speed button {
+    flex: 1;
   }
   /* A panel opens where the Open button is, so the two never overlap. */
   #over:has(.panel:not([hidden])) #foot {
