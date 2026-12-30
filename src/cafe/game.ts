@@ -1,7 +1,7 @@
 import type { Builder } from "./builder";
 import { type Business, isBroke, newBusiness } from "./business";
 import { closeDay, type Day, isOver, openDay, stayClosed, stepDay, type Summary, takingsOf } from "./day";
-import { whatIsMissing } from "./readiness";
+import { type Need, whatIsMissing } from "./readiness";
 
 export const SPEEDS = [0, 1, 2, 4] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -57,7 +57,7 @@ export class Game {
   }
 
   /** What the cafe still needs before it can open. */
-  get missing(): string[] {
+  get missing(): Need[] {
     return whatIsMissing(this.builder.business, this.builder.service);
   }
 

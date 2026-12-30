@@ -10,6 +10,7 @@ import { drawPanels } from "./panels";
 import { drawTrading } from "./trading";
 
 const SCALE = 10;
+const PICTURES = { table: "table.png", chair: "chair.png", coffee: "coffee.png", kitchen: "kitchen.png", plant: "plant.png", lamp: "lamp.png", room: "room.png" };
 let builder: Builder;
 let game: Game;
 let floor: HTMLElement;
@@ -39,7 +40,7 @@ beforeEach(() => {
   const [clock, alerts, foot, speeds] = ["clock", "alerts", "foot", "speed"].map((id) => element("div", { id }));
   const dialog = element("dialog");
   document.body.append(clock, alerts, foot, speeds, dialog);
-  const closePanel = drawPanels({ header, bar, panels, tip, pick, floor }, game);
+  const closePanel = drawPanels({ header, bar, panels, tip, pick, floor }, game, PICTURES);
   drawTrading({ clock, alerts, foot, speeds, dialog }, game);
   const tileAt = (x: number, y: number) => ({ c: Math.round(x / SCALE), r: Math.round(y / SCALE) });
   const pieceAt = (x: number, y: number) => {
@@ -186,8 +187,62 @@ describe("the Build panel", () => {
     expect(button("$600").disabled).toBe(true);
     expect(button("Coffee machine").disabled).toBe(true);
     expect(button("Table").disabled).toBe(false);
-    expect(document.querySelector("#panel-build")!.textContent).toContain("11 to 13 tiles wide");
+    expect(button("Bigger room").title).toBe("Two more columns, 11 to 13 tiles wide");
     expect(document.querySelector("#panel-build")!.textContent).toContain("7 seats. Charm 33%.");
+  });
+
+  it("shows a picture, name and price for each piece and for a bigger room", () => {
+    const cards = [...document.querySelectorAll(".shop button")].map((card) => [card.querySelector("img")!.getAttribute("src"), card.textContent]);
+    expect(cards).toEqual([
+      ["table.png", "Table$80"],
+      ["chair.png", "Chair$25"],
+      ["coffee.png", "Coffee machine$400"],
+      ["kitchen.png", "Kitchen bench$350"],
+      ["plant.png", "Fiddle-leaf fig$45"],
+      ["lamp.png", "Floor lamp$60"],
+      ["room.png", "Bigger room$600"],
+    ]);
+  });
+
+  it("says what the chosen piece is for", () => {
+    button("Chair").click();
+    expect(document.querySelector("#panel-build")!.textContent).toContain("Chair: must touch a table.");
+    press("Escape");
+    expect(document.querySelector("#panel-build")!.textContent).toContain("Click anything in the room");
+  });
+
+  it("stops selling room once it is as big as it goes", () => {
+    builder.manage((business) => ({ ...business, cash: 5000 }));
+    button("Bigger room").click();
+    button("Bigger room").click();
+    expect(button("Bigger room").textContent).toBe("Bigger roomAt its biggest");
+    expect(button("Bigger room").disabled).toBe(true);
+    expect(document.activeElement).toBe(floor);
+  });
+});
+
+describe("marks on the bar", () => {
+  const marked = (): string[] => NAMES.filter((name) => !button(name).querySelector<HTMLElement>(".mark")!.hidden);
+
+  it("marks each button whose panel holds something the cafe can't open without", () => {
+    expect(marked()).toEqual([]);
+    builder.manage((business) => ({ ...business, staff: [], layout: { ...business.layout, pieces: business.layout.pieces.filter(({ type }) => type !== "chair") } }));
+    expect(marked()).toEqual(["Staff"]);
+    builder.expand();
+    expect(marked()).toEqual(["Build", "Staff"]);
+    expect(button("Staff").textContent).toBe("Staff, needed before opening");
+    named("Hire a waiter").click();
+    named("Hire a barista").click();
+    expect(marked()).toEqual(["Build"]);
+  });
+
+  it("marks Menu when nothing is on it, and Stock when nothing on it can be made", () => {
+    const { menu, stock } = builder.business;
+    const none = Object.fromEntries(Object.entries(menu).map(([dish, { price }]) => [dish, { price, on: false }])) as typeof menu;
+    builder.manage((business) => ({ ...business, menu: none }));
+    expect(marked()).toEqual(["Menu"]);
+    builder.manage((business) => ({ ...business, menu, stock: Object.fromEntries(Object.keys(stock).map((good) => [good, 0])) as typeof stock }));
+    expect(marked()).toEqual(["Stock"]);
   });
 });
 

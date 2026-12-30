@@ -8,7 +8,11 @@
   --wash: #eeebe2;
   --go: #1f5a4c;
   --go-dark: #12392f;
+  --mist: #c3d6cd;
+  --rule: #2f5b4e;
   --butter: #f6c65b;
+  --butter-light: #ffd982;
+  --drop: 0 12px 24px #4a1f1040;
   --bad: #b02a1c;
 }
 * {
@@ -61,6 +65,12 @@ p {
   color: var(--bad);
   font-weight: 600;
 }
+.sign .soft {
+  color: var(--mist);
+}
+.sign .bad {
+  color: #ffb3a1;
+}
 
 button,
 input {
@@ -69,20 +79,19 @@ input {
 }
 button {
   cursor: pointer;
-  border: 1px solid var(--line);
-  background: var(--panel);
-  border-radius: 8px;
-  min-height: 40px;
-  padding: 0 12px;
+  border: 0;
+  background: var(--wash);
+  border-radius: 12px;
+  min-height: 44px;
+  padding: 0 16px;
   font-weight: 600;
-  transition: background 0.18s, border-color 0.18s, transform 0.18s;
+  transition: background 0.18s, color 0.18s, transform 0.18s;
 }
 button:hover:not(:disabled) {
-  background: var(--wash);
-  border-color: var(--soft);
+  background: var(--line);
 }
 button:active:not(:disabled) {
-  transform: translateY(1px);
+  transform: translateY(2px);
 }
 button:disabled {
   opacity: 0.5;
@@ -90,23 +99,41 @@ button:disabled {
 }
 .go {
   background: var(--go);
-  border-color: var(--go);
-  color: #fdfbff;
-  min-height: 52px;
-  font-size: 17px;
+  color: var(--panel);
 }
 .go:hover:not(:disabled) {
   background: var(--go-dark);
-  border-color: var(--go-dark);
 }
-button:focus-visible,
-input:focus-visible,
-canvas:focus-visible {
-  outline: 3px solid var(--go);
+/* The one bright button on the screen. */
+.main {
+  background: var(--butter);
+  font: 700 22px/1.1 Gabarito, Figtree, sans-serif;
+  min-height: 68px;
+  padding: 0 32px;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #b98a24, var(--drop);
+}
+.main:hover:not(:disabled) {
+  background: var(--butter-light);
+}
+/* Light and dark together, to show on the signs, the panels and the cafe alike. */
+:focus-visible {
+  outline: 3px solid var(--butter);
   outline-offset: 2px;
+  box-shadow: 0 0 0 2px var(--ink);
 }
 canvas:focus-visible {
   outline-offset: -3px;
+  box-shadow: none;
+}
+.icon {
+  width: 26px;
+  height: 26px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 #stage,
@@ -144,11 +171,11 @@ canvas {
   gap: 12px 16px;
   pointer-events: none;
 }
-.sign,
-.panel {
-  background: var(--panel);
+.sign {
+  background: var(--go-dark);
+  color: var(--panel);
   border-radius: 16px;
-  box-shadow: 0 8px 24px #4a1f1040;
+  box-shadow: 0 4px 0 #0b241d, var(--drop);
   pointer-events: auto;
 }
 #signs {
@@ -174,8 +201,7 @@ canvas {
   margin-bottom: 8px;
 }
 #clock p b {
-  font-size: 18px;
-  line-height: 1.2;
+  font: 700 20px/1.15 Gabarito, Figtree, sans-serif;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -187,17 +213,26 @@ canvas {
 #top dl > div {
   padding: 0 16px;
 }
+#top dl > div + div {
+  border-left: 1px solid var(--rule);
+}
 #top dt {
   font-size: 13px;
-  color: var(--soft);
+  color: var(--mist);
 }
 #top dd {
   margin: 0;
-  font-weight: 700;
-  font-size: 18px;
+  font: 700 20px/1.15 Gabarito, Figtree, sans-serif;
   font-variant-numeric: tabular-nums;
-  line-height: 1.2;
   white-space: nowrap;
+}
+#top .icon {
+  width: 16px;
+  height: 16px;
+  margin-left: 4px;
+  vertical-align: -2px;
+  fill: var(--butter);
+  stroke: none;
 }
 #notes {
   grid-area: 2 / 1;
@@ -207,18 +242,41 @@ canvas {
 }
 #bar {
   grid-area: 4 / 1;
+  align-self: end;
   justify-self: start;
   display: flex;
   gap: 4px;
   padding: 8px;
 }
 #bar button {
-  border-color: transparent;
-  min-height: 48px;
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 2px;
+  width: 76px;
+  height: 64px;
+  padding: 0;
+  background: none;
 }
-#bar [aria-expanded="true"] {
+#bar button:hover,
+#speed button:hover {
   background: var(--go);
-  color: #fdfbff;
+}
+#bar [aria-expanded="true"],
+#bar [aria-expanded="true"]:hover {
+  background: var(--panel);
+  color: var(--ink);
+}
+.mark {
+  position: absolute;
+  top: 6px;
+  left: calc(50% + 10px);
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--go-dark);
+  border-radius: 50%;
+  background: var(--butter);
 }
 #panels {
   display: contents;
@@ -229,24 +287,40 @@ canvas {
   max-height: min(520px, 100%);
   display: flex;
   flex-direction: column;
+  background: var(--panel);
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #0b241d33, 0 16px 32px #4a1f1059;
+  pointer-events: auto;
+  animation: rise 0.2s ease;
+}
+@keyframes rise {
+  from {
+    transform: translateY(12px);
+    opacity: 0;
+  }
+}
+#panel-build {
+  grid-column: 1 / -1;
+  width: min(928px, 100%);
 }
 .panel header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  padding: 8px 8px 4px 16px;
+  gap: 4px 16px;
+  padding: 8px 8px 4px 20px;
 }
 .close {
   width: 44px;
-  min-height: 44px;
+  flex: none;
+  margin-left: auto;
   padding: 0;
-  border-color: transparent;
+  background: none;
   font-size: 22px;
 }
 .page {
   min-height: 0;
   overflow: auto;
-  padding: 8px 16px 16px;
+  padding: 8px 20px 20px;
 }
 #foot {
   grid-area: 2 / 2 / -1 / auto;
@@ -254,10 +328,36 @@ canvas {
   justify-self: end;
   width: min(320px, 100%);
   max-height: 100%;
-  overflow: auto;
-  padding: 16px;
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
   gap: 8px;
+  text-align: right;
+}
+#foot > * {
+  flex: none;
+  pointer-events: auto;
+}
+#foot > button:not(.main) {
+  background: var(--panel);
+  box-shadow: var(--drop);
+}
+#foot > button:not(.main):hover {
+  background: var(--wash);
+}
+#foot > button:not(.main):focus-visible {
+  box-shadow: 0 0 0 2px var(--ink);
+}
+#foot .say:not(.no) {
+  background: var(--go-dark);
+}
+#foot #needed {
+  flex: 0 1 auto;
+  min-height: 44px;
+  overflow: auto;
+}
+#needed p:first-child {
+  font-weight: 700;
 }
 #speed {
   grid-area: 4 / 1 / auto / -1;
@@ -269,11 +369,12 @@ canvas {
 #speed button {
   min-width: 64px;
   min-height: 48px;
-  border-color: transparent;
+  background: none;
 }
-#speed [aria-pressed="true"] {
-  background: var(--go);
-  color: #fdfbff;
+#speed [aria-pressed="true"],
+#speed [aria-pressed="true"]:hover {
+  background: var(--butter);
+  color: var(--ink);
 }
 #alerts > div {
   display: grid;
@@ -287,7 +388,7 @@ canvas {
   display: inline-block;
   background: var(--ink);
   color: var(--panel);
-  border-radius: 8px;
+  border-radius: 12px;
   padding: 8px 12px;
   font-size: 14px;
 }
@@ -302,6 +403,9 @@ canvas {
   align-items: center;
   padding: 8px 8px 8px 16px;
 }
+#pick button {
+  color: var(--ink);
+}
 
 .page {
   display: flex;
@@ -313,25 +417,30 @@ canvas {
 }
 .shop {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
   gap: 8px;
 }
 .shop button {
   display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: center;
+  align-items: center;
   gap: 2px;
-  text-align: left;
-  padding: 12px;
-  align-content: start;
+  padding: 8px 4px 10px;
+  font-size: 14px;
+  line-height: 1.2;
+  text-align: center;
 }
-.shop span {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--soft);
+.shop img {
+  width: 72px;
+  height: 60px;
 }
-.shop [aria-pressed="true"] {
-  border-color: var(--go);
-  box-shadow: inset 0 0 0 1px var(--go);
-  background: #e2eee8;
+.shop b {
+  font: 700 17px/1.2 Gabarito, Figtree, sans-serif;
+}
+.shop [aria-pressed="true"],
+.shop [aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--butter);
 }
 .row {
   display: grid;
@@ -355,12 +464,12 @@ canvas {
   gap: 4px;
 }
 .step button {
-  width: 40px;
+  width: 44px;
   padding: 0;
-  font-size: 18px;
+  font-size: 20px;
 }
 .step output {
-  min-width: 60px;
+  min-width: 56px;
   text-align: center;
   font-variant-numeric: tabular-nums;
   font-weight: 700;
@@ -369,8 +478,8 @@ label.on {
   display: flex;
   gap: 8px;
   align-items: center;
-  font-weight: 600;
-  min-height: 40px;
+  font-weight: 700;
+  min-height: 44px;
   cursor: pointer;
 }
 label.on input {
@@ -381,13 +490,13 @@ label.on input {
 .bar {
   height: 8px;
   border-radius: 4px;
-  background: var(--wash);
+  background: var(--rule);
   overflow: hidden;
 }
 .bar b {
   display: block;
   height: 100%;
-  background: var(--go);
+  background: var(--butter);
 }
 
 .bubble {
@@ -441,7 +550,7 @@ dialog {
   border: 0;
   border-radius: 16px;
   padding: 24px;
-  width: min(560px, calc(100vw - 32px));
+  width: min(480px, calc(100vw - 32px));
   max-height: calc(100vh - 32px);
   color: var(--ink);
   background: var(--panel);
@@ -450,7 +559,7 @@ dialog::backdrop {
   background: #17332c99;
 }
 dialog h2 {
-  font-size: 34px;
+  font-size: 30px;
   margin-bottom: 4px;
 }
 dialog table {
@@ -482,11 +591,20 @@ dialog ul {
 dialog p.bad {
   margin-top: 16px;
 }
-dialog .go {
+dialog .main {
   width: 100%;
-  margin-top: 16px;
+  margin: 20px 0 4px;
+}
+dialog .main:not(:focus-visible) {
+  box-shadow: 0 4px 0 #b98a24;
 }
 
+/* Too narrow for the furniture strip to sit beside the Open button, so it goes above. */
+@media (max-width: 1320px) {
+  #over:has(#panel-build:not([hidden])) #foot {
+    grid-row: 4;
+  }
+}
 @media (max-width: 760px) {
   #over {
     inset: 8px;
@@ -501,7 +619,17 @@ dialog .go {
   }
   #bar button {
     flex: 1;
-    padding: 0 4px;
+    width: auto;
+    height: 56px;
+  }
+  .shop {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .panel header {
+    padding-left: 16px;
+  }
+  .page {
+    padding: 4px 16px 16px;
   }
   /* Always leaves some of the cafe in view above. */
   .panel,
@@ -511,7 +639,11 @@ dialog .go {
   #foot {
     grid-area: 3 / 1;
     width: 100%;
-    padding: 12px;
+    align-items: stretch;
+    text-align: center;
+  }
+  #foot .main {
+    min-height: 56px;
   }
   #clock {
     flex-grow: 1;
@@ -530,5 +662,6 @@ dialog .go {
 @media (prefers-reduced-motion: reduce) {
   * {
     transition: none !important;
+    animation: none !important;
   }
 }

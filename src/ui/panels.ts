@@ -4,10 +4,13 @@ import type { Game } from "../cafe/game";
 import type { PieceType } from "../cafe/layout";
 import { charmOf } from "../cafe/reputation";
 import { count, element, money, write } from "./dom";
+import { icon } from "./icons";
 import { drawMenuPanel } from "./menu";
 import { drawStaffPanel } from "./staff";
 import { drawStockPanel } from "./stock";
 import { drawBar } from "./tabs";
+
+export type Pictures = Record<PieceType | "room", string>;
 
 interface Places {
   header: HTMLElement;
@@ -27,13 +30,15 @@ function drawHeader(header: HTMLElement, game: Game): void {
     return value;
   };
   const [day, cash, reputation, served, unhappy] = ["Day", "Cash", "Reputation", "Served", "Unhappy"].map(figure);
+  const stars = element("span");
+  reputation.append(stars, icon("star"), element("span", { className: "unseen", textContent: " of 5 stars" }));
   header.append(list);
   game.onChange(() => {
     const { cash: held, day: trading, builder: { business } } = game;
     write(day, String(business.day));
     write(cash, money(held));
     cash.className = held < 0 ? "bad" : "";
-    write(reputation, `${business.reputation.toFixed(1)} of 5 stars`);
+    write(stars, business.reputation.toFixed(1));
     reputation.parentElement!.hidden = Boolean(trading);
     served.parentElement!.hidden = unhappy.parentElement!.hidden = !trading;
     if (!trading) return;
@@ -43,44 +48,50 @@ function drawHeader(header: HTMLElement, game: Game): void {
   });
 }
 
-function drawBuildPanel(body: HTMLElement, floor: HTMLElement, builder: Builder): void {
+function drawBuildPanel(
+  { panel, title, floor }: { panel: HTMLElement; title: HTMLElement; floor: HTMLElement },
+  builder: Builder,
+  pictures: Pictures,
+): void {
   const shop = element("div", { className: "shop" });
+  const addCard = (picture: keyof Pictures, name: string, cost: number, act: () => void): { button: HTMLButtonElement; price: HTMLElement } => {
+    const price = element("b", { textContent: money(cost) });
+    const button = element("button", { type: "button" }, element("img", { src: pictures[picture], alt: "" }), element("span", { textContent: name }), price);
+    button.addEventListener("click", act);
+    shop.append(button);
+    return { button, price };
+  };
   const buttons = (Object.keys(SHOP) as PieceType[]).map((type) => {
     const { name, cost, note } = SHOP[type];
-    const button = element("button", { type: "button" }, element("b", { textContent: name }), money(cost), element("span", { textContent: note }));
-    button.addEventListener("click", () => {
+    const { button } = addCard(type, name, cost, () => {
       builder.take(type);
       if (builder.held) floor.focus({ preventScroll: true });
     });
-    shop.append(button);
+    button.title = note;
     return { type, button };
   });
-
-  const bigger = element("p", { className: "soft" });
-  const expand = element("button", { type: "button", textContent: money(EXPANSION.cost) });
-  expand.setAttribute("aria-label", `Make the room bigger for ${money(EXPANSION.cost)}`);
-  expand.addEventListener("click", () => {
+  const expand = addCard("room", "Bigger room", EXPANSION.cost, () => {
     builder.expand();
-    if (expand.disabled) floor.focus({ preventScroll: true });
+    if (expand.button.disabled) floor.focus({ preventScroll: true });
   });
   const summary = element("p", { className: "soft" });
-  body.append(
-    shop,
-    element("div", { className: "row" }, element("div", {}, element("h3", { textContent: "Make the room bigger" }), bigger), expand),
-    summary,
-  );
+  title.after(summary);
+  panel.append(shop);
 
   builder.onChange(() => {
     const { business, held, moving } = builder;
+    const chosen = moving ? undefined : held?.type;
     for (const { type, button } of buttons) {
       button.disabled = !canAfford(business, type);
-      button.setAttribute("aria-pressed", String(held?.type === type && !moving));
+      button.setAttribute("aria-pressed", String(chosen === type));
     }
     const { cols } = business.layout;
-    bigger.textContent =
-      cols >= EXPANSION.mostCols ? "The room is as big as it goes." : `Two more columns, ${cols} to ${cols + EXPANSION.cols} tiles wide.`;
-    expand.disabled = !canExpand(business);
-    summary.textContent = `${count(builder.service.seats.length, "seat")}. Charm ${Math.round(charmOf(business.layout) * 100)}%. Click anything in the room to move, turn or sell it.`;
+    const biggest = cols >= EXPANSION.mostCols;
+    expand.button.disabled = !canExpand(business);
+    expand.button.title = biggest ? "" : `Two more columns, ${cols} to ${cols + EXPANSION.cols} tiles wide`;
+    write(expand.price, biggest ? "At its biggest" : money(EXPANSION.cost));
+    const advice = chosen ? `${SHOP[chosen].name}: ${SHOP[chosen].note.toLowerCase()}.` : "Click anything in the room to move, turn or sell it.";
+    write(summary, `${count(builder.service.seats.length, "seat")}. Charm ${Math.round(charmOf(business.layout) * 100)}%. ${advice}`);
   });
 }
 
@@ -117,14 +128,14 @@ function drawTip(tip: HTMLElement, builder: Builder): void {
 }
 
 /** Draws everything for managing the cafe, and returns what closes the open panel. */
-export function drawPanels({ header, bar, panels, tip, pick, floor }: Places, game: Game): () => void {
+export function drawPanels({ header, bar, panels, tip, pick, floor }: Places, game: Game, pictures: Pictures): () => void {
   const { builder } = game;
   drawHeader(header, game);
-  const closePanel = drawBar({ bar, panels }, builder, [
-    { name: "Build", draw: (panel) => drawBuildPanel(panel, floor, builder) },
-    { name: "Staff", draw: (panel) => drawStaffPanel(panel, builder) },
-    { name: "Menu", draw: (panel) => drawMenuPanel(panel, builder) },
-    { name: "Stock", draw: (panel) => drawStockPanel(panel, builder) },
+  const closePanel = drawBar({ bar, panels }, game, [
+    { id: "build", name: "Build", draw: (panel, title) => drawBuildPanel({ panel, title, floor }, builder, pictures) },
+    { id: "staff", name: "Staff", draw: (panel) => drawStaffPanel(panel, builder) },
+    { id: "menu", name: "Menu", draw: (panel) => drawMenuPanel(panel, builder) },
+    { id: "stock", name: "Stock", draw: (panel) => drawStockPanel(panel, builder) },
   ]);
   drawPicked(pick, floor, builder);
   drawTip(tip, builder);

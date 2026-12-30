@@ -9,6 +9,7 @@ import { CafeDrawing, tileInSight } from "./view/cafe";
 import { Labels } from "./view/labels";
 import { BuildMarks } from "./view/marks";
 import { People } from "./view/people";
+import { drawPictures } from "./view/pictures";
 import { createStage } from "./view/stage";
 
 /** The most a slow frame, or coming back to a hidden tab, moves things on. */
@@ -45,6 +46,7 @@ async function start(): Promise<void> {
   const closePanel = drawPanels(
     { header: byId("top"), bar: byId("bar"), panels: byId("panels"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas },
     game,
+    drawPictures(),
   );
   drawTrading(
     { clock: byId("clock"), alerts: byId("alerts"), foot: byId("foot"), speeds: byId("speed"), dialog: byId("summary") as HTMLDialogElement },

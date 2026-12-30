@@ -2,6 +2,7 @@ import { DEBT_LIMIT } from "../cafe/business";
 import { DAY_SECONDS, dailyCosts, guestsExpected, type Summary, timeOfDay } from "../cafe/day";
 import { type Game, type Speed, SPEEDS } from "../cafe/game";
 import { DISHES, runningLow } from "../cafe/menu";
+import type { Need } from "../cafe/readiness";
 import type { Cause, Verdict } from "../cafe/reputation";
 import { GOODS } from "../cafe/stock";
 import { count, element, money, write } from "./dom";
@@ -69,12 +70,12 @@ function drawAlerts(alerts: HTMLElement, game: Game): void {
 }
 
 function drawFoot({ foot, speeds }: Pick<Places, "foot" | "speeds">, game: Game): void {
-  const forecast = element("p", { className: "soft" });
-  const debt = element("p", { className: "bad" });
+  const forecast = element("p", { className: "say" });
+  const debt = element("p", { className: "say no" });
   const shut = element("button", { type: "button" });
   shut.addEventListener("click", () => game.stayClosed());
-  const open = element("button", { type: "button", className: "go", textContent: "Open for the day" });
-  const needed = element("div", { id: "needed", className: "bad", tabIndex: -1 });
+  const open = element("button", { type: "button", className: "main", textContent: "Open for the day" });
+  const needed = element("div", { id: "needed", className: "say", tabIndex: -1 });
   open.setAttribute("aria-describedby", needed.id);
   foot.append(needed, forecast, debt, shut, open);
   const buttons = SPEEDS.map((speed) => {
@@ -88,10 +89,10 @@ function drawFoot({ foot, speeds }: Pick<Places, "foot" | "speeds">, game: Game)
     buttons.find(({ speed }) => speed === game.speed)?.button.focus();
   });
 
-  const showNeeds = (missing: readonly string[]): void => {
+  const showNeeds = (missing: readonly Need[]): void => {
     open.disabled = forecast.hidden = missing.length > 0;
     needed.hidden = shut.hidden = missing.length === 0;
-    const lines = missing.length > 0 ? ["Before you open:", ...missing] : [];
+    const lines = missing.length > 0 ? ["Before you open:", ...missing.map(({ text }) => text)] : [];
     if (lines.join("") !== needed.textContent) needed.replaceChildren(...lines.map((line) => element("p", { textContent: line })));
   };
 
@@ -155,7 +156,7 @@ function describeDay({ served, sold, wages, rent, profit, complaints, reputation
 }
 
 function action(textContent: string, act: () => void): HTMLElement {
-  const button = element("button", { type: "button", className: "go", textContent });
+  const button = element("button", { type: "button", className: "main", textContent });
   button.addEventListener("click", act);
   return button;
 }
