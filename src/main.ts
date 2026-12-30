@@ -42,12 +42,16 @@ async function start(): Promise<void> {
 
   const game = new Game(builder, Date.now);
   keepSaved(game, () => localStorage);
-  drawPanels({ header: byId("top"), tabs: byId("tabs"), body: byId("body"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas }, game);
+  const closePanel = drawPanels(
+    { header: byId("top"), bar: byId("bar"), panels: byId("panels"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas },
+    game,
+  );
   drawTrading({ panel: byId("trade"), foot: byId("foot"), dialog: byId("summary") as HTMLDialogElement }, game);
   addControls(
     stage.canvas,
     { tileAt: (x, y) => tileInSight(stage.sight(x, y)), pieceAt: (x, y) => cafe.pieceInSight(stage.sight(x, y)) },
     builder,
+    closePanel,
   );
 
   let last: number | undefined;

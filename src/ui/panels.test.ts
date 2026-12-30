@@ -30,22 +30,91 @@ const click = (c: number, r: number): void => {
 
 beforeEach(() => {
   document.body.replaceChildren();
-  const [header, tabs, body, tip, pick] = ["top", "tabs", "body", "tip", "pick"].map((id) => element("div", { id }));
+  const [header, bar, panels, tip, pick] = ["top", "bar", "panels", "tip", "pick"].map((id) => element("div", { id }));
   floor = element("div", { tabIndex: 0 });
-  document.body.append(header, floor, tip, pick, tabs, body);
+  document.body.append(header, floor, tip, pick, bar, panels);
   builder = new Builder(newBusiness());
   game = new Game(builder, () => 1);
   const [trade, foot] = ["trade", "foot"].map((id) => element("div", { id }));
   const dialog = element("dialog");
   document.body.append(trade, foot, dialog);
-  drawPanels({ header, tabs, body, tip, pick, floor }, game);
+  const closePanel = drawPanels({ header, bar, panels, tip, pick, floor }, game);
   drawTrading({ panel: trade, foot, dialog }, game);
   const tileAt = (x: number, y: number) => ({ c: Math.round(x / SCALE), r: Math.round(y / SCALE) });
   const pieceAt = (x: number, y: number) => {
     const { c, r } = tileAt(x, y);
     return builder.business.layout.pieces.find((piece) => piece.c === c && piece.r === r)?.id;
   };
-  addControls(floor, { tileAt, pieceAt }, builder);
+  addControls(floor, { tileAt, pieceAt }, builder, closePanel);
+});
+
+const hidden = (id: string): boolean => document.querySelector<HTMLElement>(`#${id}`)!.hidden === true;
+const named = (label: string): HTMLButtonElement => document.querySelector(`[aria-label="${label}"]`)!;
+const NAMES = ["Build", "Staff", "Menu", "Stock"];
+/** The panels on show, which the buttons in the bar must agree with. */
+function openPanels(): string[] {
+  const open = NAMES.filter((name) => !hidden(`panel-${name.toLowerCase()}`));
+  expect(NAMES.filter((name) => button(name).getAttribute("aria-expanded") === "true")).toEqual(open);
+  return open;
+}
+
+describe("opening and closing panels", () => {
+  it("starts with every panel closed", () => {
+    expect(openPanels()).toEqual([]);
+    for (const name of NAMES) expect(document.getElementById(button(name).getAttribute("aria-controls")!)).not.toBeNull();
+  });
+
+  it("opens one at a time, and puts down what was in hand", () => {
+    button("Build").click();
+    expect(openPanels()).toEqual(["Build"]);
+    button("Floor lamp").click();
+    button("Staff").click();
+    expect(builder.held).toBeUndefined();
+    expect(openPanels()).toEqual(["Staff"]);
+  });
+
+  it("closes with the same button, the close button or Escape, and goes back to the button", () => {
+    const ways = [() => button("Menu").click(), () => named("Close Menu").click(), () => press("Escape")];
+    for (const close of ways) {
+      button("Menu").click();
+      expect(openPanels()).toEqual(["Menu"]);
+      named("Raise the price of Flat white").focus();
+      close();
+      expect(openPanels()).toEqual([]);
+      expect(document.activeElement).toBe(button("Menu"));
+    }
+  });
+
+  it("puts down what was in hand when Build is closed", () => {
+    button("Build").click();
+    button("Floor lamp").click();
+    named("Close Build").click();
+    expect(builder.held).toBeUndefined();
+  });
+
+  it("keeps Build open while pieces are placed, and Escape puts down a held or chosen piece first", () => {
+    button("Build").click();
+    button("Fiddle-leaf fig").click();
+    click(1, 2);
+    expect(openPanels()).toEqual(["Build"]);
+    press("Escape");
+    expect(builder.held).toBeUndefined();
+    expect(openPanels()).toEqual(["Build"]);
+    click(1, 2);
+    expect(builder.picked).toBeDefined();
+    press("Escape");
+    expect(builder.picked).toBeUndefined();
+    expect(openPanels()).toEqual(["Build"]);
+    press("Escape");
+    expect(openPanels()).toEqual([]);
+    expect(document.activeElement).toBe(button("Build"));
+  });
+
+  it("leaves the focus alone when Escape has nothing to close", () => {
+    floor.focus();
+    press("Escape");
+    expect(document.activeElement).toBe(floor);
+  });
 });
 
 describe("building by mouse", () => {
@@ -116,19 +185,19 @@ describe("the Build panel", () => {
     expect(button("$600").disabled).toBe(true);
     expect(button("Coffee machine").disabled).toBe(true);
     expect(button("Table").disabled).toBe(false);
-    expect(document.querySelector("#body")!.textContent).toContain("11 to 13 tiles wide");
-    expect(document.querySelector("#body")!.textContent).toContain("7 seats. Charm 33%.");
+    expect(document.querySelector("#panel-build")!.textContent).toContain("11 to 13 tiles wide");
+    expect(document.querySelector("#panel-build")!.textContent).toContain("7 seats. Charm 33%.");
   });
 });
-
-const hidden = (id: string): boolean => document.querySelector<HTMLElement>(`#${id}`)!.hidden === true;
 
 describe("opening for the day", () => {
   it("swaps building for the day's figures and the speed controls", () => {
     expect(document.querySelector("#foot")!.textContent).toContain("About 17 guests today. Wages and rent come to $85.");
+    button("Build").click();
     button("Fiddle-leaf fig").click();
     button("Open for the day").click();
-    expect([hidden("body"), hidden("trade")]).toEqual([true, false]);
+    expect([hidden("bar"), hidden("trade")]).toEqual([true, false]);
+    expect(openPanels()).toEqual([]);
     expect(document.querySelector("#trade")!.textContent).toContain("8:00 am");
     expect(document.activeElement).toBe(button("1×"));
     click(1, 2);
@@ -140,6 +209,7 @@ describe("opening for the day", () => {
   });
 
   it("sums the day up, then goes back to building on the next day", { timeout: 60_000 }, () => {
+    button("Staff").click();
     button("Open for the day").click();
     while (!game.summary) game.advance(1);
     const dialog = document.querySelector("dialog")!;
@@ -147,7 +217,8 @@ describe("opening for the day", () => {
     for (const words of ["Day 1 is done", "Wages−$70", "Rent−$15", "Made today"]) expect(dialog.textContent).toContain(words);
     button("Get ready for day 2").click();
     expect(dialog.open).toBe(false);
-    expect([hidden("body"), hidden("trade")]).toEqual([false, true]);
+    expect([hidden("bar"), hidden("trade")]).toEqual([false, true]);
+    expect(openPanels()).toEqual([]);
     expect(document.querySelector("#top")!.textContent).toContain(`Day2Cash${money(builder.business.cash)}`);
     expect(document.activeElement).toBe(button("Open for the day"));
   });
@@ -190,19 +261,7 @@ describe("reputation and debt", () => {
 });
 
 describe("managing the cafe", () => {
-  const named = (label: string): HTMLButtonElement => document.querySelector(`[aria-label="${label}"]`)!;
   const words = (id: string): string => document.querySelector(`#${id}`)!.textContent!;
-
-  it("shows one panel at a time, by mouse or arrow keys, and puts down what was in hand", () => {
-    button("Floor lamp").click();
-    button("Staff").click();
-    expect(builder.held).toBeUndefined();
-    expect([hidden("panel-build"), hidden("panel-staff")]).toEqual([true, false]);
-    press("ArrowLeft", button("Staff"));
-    press("ArrowLeft");
-    expect([hidden("panel-build"), hidden("panel-stock")]).toEqual([true, false]);
-    expect(document.activeElement).toBe(button("Stock"));
-  });
 
   it("hires and lets go, following the wages, benches and what is missing", () => {
     button("Staff").click();
@@ -258,7 +317,7 @@ describe("managing the cafe", () => {
   it("warns while open when something on the menu is running low", () => {
     builder.manage((business) => ({ ...business, stock: { ...business.stock, cheese: 2 } }));
     button("Open for the day").click();
-    expect([hidden("tabs"), hidden("trade")]).toEqual([true, false]);
+    expect([hidden("bar"), hidden("trade")]).toEqual([true, false]);
     expect(words("trade")).toContain("Running low: cheese");
     expect(words("trade")).not.toContain("eggs");
   });

@@ -7,7 +7,7 @@ import { GOODS } from "../cafe/stock";
 import { count, element, money, write } from "./dom";
 
 interface Places {
-  /** Shown in place of the building panel while the cafe is open. */
+  /** Shown only while the cafe is open. */
   panel: HTMLElement;
   foot: HTMLElement;
   dialog: HTMLDialogElement;

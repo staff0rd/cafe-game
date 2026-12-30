@@ -1,53 +1,54 @@
 import type { Builder } from "../cafe/builder";
 import { element } from "./dom";
 
-export interface Tab {
+export interface Panel {
   name: string;
-  /** Fills in the tab's panel, and keeps it up to date. */
-  draw: (panel: HTMLElement) => void;
+  /** Fills in the panel, and keeps it up to date. */
+  draw: (page: HTMLElement) => void;
 }
 
-/** What can be managed while the cafe is closed, one panel at a time. */
-export function drawTabs({ tabs: list, body }: { tabs: HTMLElement; body: HTMLElement }, builder: Builder, tabs: readonly Tab[]): void {
-  list.setAttribute("role", "tablist");
-  list.setAttribute("aria-label", "Manage");
-  const shown = tabs.map(({ name, draw }, index) => {
-    const id = name.toLowerCase();
-    const panel = element("div", { id: `panel-${id}`, className: "page" });
-    panel.setAttribute("role", "tabpanel");
-    panel.setAttribute("aria-labelledby", `tab-${id}`);
-    const tab = element("button", { type: "button", id: `tab-${id}`, textContent: name });
-    tab.setAttribute("role", "tab");
-    tab.setAttribute("aria-controls", panel.id);
-    tab.addEventListener("click", () => choose(index));
-    draw(panel);
-    list.append(tab);
-    body.append(panel);
-    return { tab, panel };
-  });
-
-  function show(chosen: number): void {
-    shown.forEach(({ tab, panel }, index) => {
-      tab.setAttribute("aria-selected", String(index === chosen));
-      tab.tabIndex = index === chosen ? 0 : -1;
-      panel.hidden = index !== chosen;
+/** The buttons that open what can be managed while the cafe is closed, one panel at a time. Returns what closes the open one. */
+export function drawBar({ bar, panels }: { bar: HTMLElement; panels: HTMLElement }, builder: Builder, list: readonly Panel[]): () => void {
+  const shown = list.map(({ name, draw }) => {
+    const id = `panel-${name.toLowerCase()}`;
+    const title = element("h2", { id: `${id}-title`, textContent: name });
+    const shut = element("button", { type: "button", className: "close", textContent: "×" });
+    shut.setAttribute("aria-label", `Close ${name}`);
+    const page = element("div", { className: "page" });
+    const panel = element("section", { id, className: "panel", hidden: true }, element("header", {}, title, shut), page);
+    panel.setAttribute("aria-labelledby", title.id);
+    const button = element("button", { type: "button", textContent: name });
+    button.setAttribute("aria-controls", id);
+    button.addEventListener("click", () => {
+      if (!panel.hidden) return close();
+      show(panel);
+      builder.cancel();
     });
-    body.scrollTop = 0;
+    shut.addEventListener("click", close);
+    draw(page);
+    bar.append(button);
+    panels.append(panel);
+    return { button, panel };
+  });
+
+  function show(chosen?: HTMLElement): void {
+    for (const { button, panel } of shown) {
+      panel.hidden = panel !== chosen;
+      button.setAttribute("aria-expanded", String(panel === chosen));
+    }
   }
-  function choose(index: number): void {
-    show(index);
+  function close(): void {
+    const open = shown.find(({ panel }) => !panel.hidden);
+    if (!open) return;
+    show();
     builder.cancel();
+    open.button.focus();
   }
 
-  list.addEventListener("keydown", ({ key }) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[key];
-    if (!step) return;
-    const next = (shown.findIndex(({ tab }) => tab.tabIndex === 0) + step + shown.length) % shown.length;
-    choose(next);
-    shown[next].tab.focus();
-  });
-  show(0);
+  show();
   builder.onChange(() => {
-    list.hidden = body.hidden = builder.locked;
+    bar.hidden = builder.locked;
+    if (builder.locked) show();
   });
+  return close;
 }

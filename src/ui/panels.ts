@@ -7,12 +7,12 @@ import { count, element, money, write } from "./dom";
 import { drawMenuPanel } from "./menu";
 import { drawStaffPanel } from "./staff";
 import { drawStockPanel } from "./stock";
-import { drawTabs } from "./tabs";
+import { drawBar } from "./tabs";
 
 interface Places {
   header: HTMLElement;
-  tabs: HTMLElement;
-  body: HTMLElement;
+  bar: HTMLElement;
+  panels: HTMLElement;
   tip: HTMLElement;
   pick: HTMLElement;
   /** Where the keyboard goes to choose a tile. */
@@ -110,10 +110,11 @@ function drawTip(tip: HTMLElement, builder: Builder): void {
   });
 }
 
-export function drawPanels({ header, tabs, body, tip, pick, floor }: Places, game: Game): void {
+/** Draws everything for managing the cafe, and returns what closes the open panel. */
+export function drawPanels({ header, bar, panels, tip, pick, floor }: Places, game: Game): () => void {
   const { builder } = game;
   drawHeader(header, game);
-  drawTabs({ tabs, body }, builder, [
+  const closePanel = drawBar({ bar, panels }, builder, [
     { name: "Build", draw: (panel) => drawBuildPanel(panel, floor, builder) },
     { name: "Staff", draw: (panel) => drawStaffPanel(panel, builder) },
     { name: "Menu", draw: (panel) => drawMenuPanel(panel, builder) },
@@ -121,4 +122,5 @@ export function drawPanels({ header, tabs, body, tip, pick, floor }: Places, gam
   ]);
   drawPicked(pick, floor, builder);
   drawTip(tip, builder);
+  return closePanel;
 }

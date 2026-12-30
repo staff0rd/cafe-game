@@ -8,20 +8,25 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <header id="top"><h1>The Corner Table</h1></header>
+    <h1 class="unseen">The Corner Table</h1>
     <main>
       <section id="stage" aria-label="Your cafe">
         <div id="labels" aria-hidden="true"></div>
-        <div id="tip" role="status"></div>
-        <div id="pick" role="group" aria-label="Chosen piece" hidden></div>
-        <div id="load" role="status"><p>Getting the cafe ready…</p></div>
       </section>
-      <aside aria-label="Manage">
-        <div id="tabs"></div>
-        <div id="body" class="panel"></div>
-        <div id="trade" class="panel" hidden></div>
-        <div id="foot"></div>
-      </aside>
+      <div id="over">
+        <div id="top" class="sign"></div>
+        <div id="notes">
+          <div id="pick" class="sign" role="group" aria-label="Chosen piece" hidden></div>
+          <div id="tip" role="status"></div>
+        </div>
+        <nav id="bar" class="sign" aria-label="Manage"></nav>
+        <div id="panels"></div>
+        <div id="side">
+          <div id="trade" class="sign" hidden></div>
+          <div id="foot" class="sign"></div>
+        </div>
+      </div>
+      <div id="load" role="status"><p>Getting the cafe ready…</p></div>
     </main>
     <dialog id="summary" aria-labelledby="summary-title"></dialog>
     <script type="module" src="/src/main.ts"></script>

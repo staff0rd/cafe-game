@@ -14,7 +14,7 @@ const STEPS: Record<string, readonly [across: number, down: number]> = {
   ArrowRight: [1, 0],
 };
 
-export function addControls(floor: HTMLElement, { tileAt, pieceAt }: Sight, builder: Builder): void {
+export function addControls(floor: HTMLElement, { tileAt, pieceAt }: Sight, builder: Builder, closePanel: () => void): void {
   let pressed: { x: number; y: number } | undefined;
   floor.addEventListener("pointermove", ({ buttons, offsetX, offsetY }) => {
     if (!builder.held || buttons) return;
@@ -45,7 +45,11 @@ export function addControls(floor: HTMLElement, { tileAt, pieceAt }: Sight, buil
   });
   document.addEventListener("keydown", ({ key, ctrlKey, metaKey, altKey }) => {
     if (ctrlKey || metaKey || altKey) return;
-    if (key === "Escape") builder.cancel();
+    if (key === "Escape") {
+      const busy = builder.held ?? builder.picked;
+      builder.cancel();
+      if (!busy) closePanel();
+    }
     if (key.toLowerCase() === "r" && (builder.held || builder.picked)) builder.turn();
   });
 }
