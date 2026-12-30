@@ -1,5 +1,6 @@
 import type { Builder } from "./builder";
 import { closeDay, type Day, isOver, openDay, stepDay, type Summary, takingsOf } from "./day";
+import { whatIsMissing } from "./readiness";
 
 export const SPEEDS = [0, 1, 2, 4] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -39,8 +40,13 @@ export class Game {
     return this.behind / STEP_SECONDS;
   }
 
+  /** What the cafe still needs before it can open. */
+  get missing(): string[] {
+    return whatIsMissing(this.builder.business, this.builder.service);
+  }
+
   open(): void {
-    if (this.day || this.summary) return;
+    if (this.day || this.summary || this.missing.length > 0) return;
     const { business, floor } = this.builder;
     this.day = this.before = openDay(business, floor, this.seed());
     this.speed = 1;

@@ -1,7 +1,8 @@
 import { type Day, DAY_SECONDS, dailyCosts, guestsExpected, type Summary, takingsOf, timeOfDay } from "../cafe/day";
 import { type Game, type Speed, SPEEDS } from "../cafe/game";
-import { DISHES } from "../cafe/menu";
-import { element, money, write } from "./dom";
+import { DISHES, runningLow } from "../cafe/menu";
+import { GOODS } from "../cafe/stock";
+import { count, element, money, write } from "./dom";
 
 interface Places {
   /** Shown in place of the building panel while the cafe is open. */
@@ -13,8 +14,6 @@ interface Places {
 const SPEED_NAMES: Record<Speed, string> = { 0: "Pause", 1: "1×", 2: "2×", 4: "4×" };
 const COMPLAINTS_SHOWN = 6;
 
-const count = (number: number, thing: string): string => `${number} ${thing}${number === 1 ? "" : "s"}`;
-
 function drawDay(panel: HTMLElement, game: Game): void {
   const time = element("h2");
   const passed = element("b");
@@ -25,14 +24,16 @@ function drawDay(panel: HTMLElement, game: Game): void {
     return value;
   };
   const [takings, served, unhappy] = ["Takings", "Served", "Left unhappy"].map(figure);
+  const low = element("p", { className: "bad" });
   const news = element("div", { className: "list" });
   let told: Day["complaints"] = [];
   panel.append(
     element("div", {}, time, element("p", { className: "soft", textContent: "Doors close at 4 pm" })),
     element("div", { className: "bar" }, passed),
     numbers,
+    low,
     news,
-    element("p", { className: "soft", textContent: "Building waits until you close." }),
+    element("p", { className: "soft", textContent: "Building, hiring, prices and stock wait until you close." }),
   );
 
   game.onChange(() => {
@@ -45,6 +46,9 @@ function drawDay(panel: HTMLElement, game: Game): void {
     write(served, String(day.sales.length));
     write(unhappy, String(day.complaints.length));
     unhappy.className = day.complaints.length > 0 ? "bad" : "";
+    const short = runningLow(day.menu, day.stock);
+    low.hidden = short.length === 0;
+    write(low, `Running low: ${short.map((good) => GOODS[good].name.toLowerCase()).join(", ")}`);
     if (told.length === day.complaints.length) return;
     told = day.complaints;
     const latest = told.slice(-COMPLAINTS_SHOWN).reverse();
@@ -55,7 +59,9 @@ function drawDay(panel: HTMLElement, game: Game): void {
 function drawFoot(foot: HTMLElement, game: Game): void {
   const forecast = element("p", { className: "soft" });
   const open = element("button", { type: "button", className: "go", textContent: "Open for the day" });
-  const ready = element("div", { className: "ready" }, forecast, open);
+  const needed = element("div", { id: "needed", className: "bad", tabIndex: -1 });
+  open.setAttribute("aria-describedby", needed.id);
+  const ready = element("div", { className: "ready" }, needed, forecast, open);
   const speeds = element("div", { className: "speed" });
   speeds.setAttribute("role", "group");
   speeds.setAttribute("aria-label", "Speed");
@@ -71,14 +77,22 @@ function drawFoot(foot: HTMLElement, game: Game): void {
   });
   foot.append(ready, speeds);
 
+  const showNeeds = (missing: readonly string[]): void => {
+    open.disabled = forecast.hidden = missing.length > 0;
+    needed.hidden = missing.length === 0;
+    const lines = missing.length > 0 ? ["Before you open:", ...missing] : [];
+    if (lines.join("") !== needed.textContent) needed.replaceChildren(...lines.map((line) => element("p", { textContent: line })));
+  };
+
   game.onChange(() => {
     const { business, locked } = game.builder;
     const returning = !locked && ready.hidden;
     ready.hidden = locked;
     speeds.hidden = !locked;
+    if (!locked) showNeeds(game.missing);
     write(forecast, `About ${count(guestsExpected(business), "guest")} today. Wages and rent come to ${money(dailyCosts(business))}.`);
     for (const { speed, button } of buttons) button.setAttribute("aria-pressed", String(speed === game.speed));
-    if (returning) open.focus();
+    if (returning) (open.disabled ? needed : open).focus();
   });
 }
 

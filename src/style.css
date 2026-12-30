@@ -60,9 +60,12 @@ p {
   font-weight: 600;
 }
 
-button {
+button,
+input {
   font: inherit;
   color: inherit;
+}
+button {
   cursor: pointer;
   border: 1px solid var(--line);
   background: var(--panel);
@@ -95,6 +98,7 @@ button:disabled {
   border-color: var(--go-dark);
 }
 button:focus-visible,
+input:focus-visible,
 canvas:focus-visible {
   outline: 3px solid var(--go);
   outline-offset: 2px;
@@ -200,10 +204,32 @@ aside {
   pointer-events: none;
   overflow: hidden;
 }
+[role="tablist"] {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border-bottom: 1px solid var(--line);
+}
+[role="tab"] {
+  border: 0;
+  border-bottom: 3px solid transparent;
+  border-radius: 0;
+  min-height: 48px;
+  background: none;
+}
+[role="tab"][aria-selected="true"] {
+  border-bottom-color: var(--go);
+  color: var(--go);
+}
+[role="tab"]:focus-visible {
+  outline-offset: -3px;
+}
 .panel {
   flex: 1;
   overflow: auto;
   padding: 16px;
+}
+.panel,
+.page {
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -238,10 +264,42 @@ aside {
   padding-bottom: 12px;
   border-bottom: 1px solid var(--line);
 }
-
 .list {
   display: grid;
   gap: 12px;
+}
+.list .row:last-child {
+  border: 0;
+  padding: 0;
+}
+.step {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+.step button {
+  width: 40px;
+  padding: 0;
+  font-size: 18px;
+}
+.step output {
+  min-width: 60px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+label.on {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 600;
+  min-height: 40px;
+  cursor: pointer;
+}
+label.on input {
+  width: 20px;
+  height: 20px;
+  accent-color: var(--go);
 }
 .bar {
   height: 8px;

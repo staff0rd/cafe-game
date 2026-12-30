@@ -30,15 +30,15 @@ const click = (c: number, r: number): void => {
 
 beforeEach(() => {
   document.body.replaceChildren();
-  const [header, body, tip, pick] = ["top", "body", "tip", "pick"].map((id) => element("div", { id }));
+  const [header, tabs, body, tip, pick] = ["top", "tabs", "body", "tip", "pick"].map((id) => element("div", { id }));
   floor = element("div", { tabIndex: 0 });
-  document.body.append(header, floor, tip, pick, body);
+  document.body.append(header, floor, tip, pick, tabs, body);
   builder = new Builder(newBusiness());
   game = new Game(builder, () => 1);
   const [trade, foot] = ["trade", "foot"].map((id) => element("div", { id }));
   const dialog = element("dialog");
   document.body.append(trade, foot, dialog);
-  drawPanels({ header, body, tip, pick, floor }, game);
+  drawPanels({ header, tabs, body, tip, pick, floor }, game);
   drawTrading({ panel: trade, foot, dialog }, game);
   const tileAt = (x: number, y: number) => ({ c: Math.round(x / SCALE), r: Math.round(y / SCALE) });
   const pieceAt = (x: number, y: number) => {
@@ -120,9 +120,9 @@ describe("the Build panel", () => {
   });
 });
 
-describe("opening for the day", () => {
-  const hidden = (id: string): boolean => document.querySelector<HTMLElement>(`#${id}`)!.hidden === true;
+const hidden = (id: string): boolean => document.querySelector<HTMLElement>(`#${id}`)!.hidden === true;
 
+describe("opening for the day", () => {
   it("swaps building for the day's figures and the speed controls", () => {
     expect(document.querySelector("#foot")!.textContent).toContain("About 17 guests today. Wages and rent come to $85.");
     button("Fiddle-leaf fig").click();
@@ -149,6 +149,81 @@ describe("opening for the day", () => {
     expect([hidden("body"), hidden("trade")]).toEqual([false, true]);
     expect(document.querySelector("#top")!.textContent).toContain(`Day2Cash${money(builder.business.cash)}`);
     expect(document.activeElement).toBe(button("Open for the day"));
+  });
+});
+
+describe("managing the cafe", () => {
+  const named = (label: string): HTMLButtonElement => document.querySelector(`[aria-label="${label}"]`)!;
+  const words = (id: string): string => document.querySelector(`#${id}`)!.textContent!;
+
+  it("shows one panel at a time, by mouse or arrow keys, and puts down what was in hand", () => {
+    button("Floor lamp").click();
+    button("Staff").click();
+    expect(builder.held).toBeUndefined();
+    expect([hidden("panel-build"), hidden("panel-staff")]).toEqual([true, false]);
+    press("ArrowLeft", button("Staff"));
+    press("ArrowLeft");
+    expect([hidden("panel-build"), hidden("panel-stock")]).toEqual([true, false]);
+    expect(document.activeElement).toBe(button("Stock"));
+  });
+
+  it("hires and lets go, following the wages, benches and what is missing", () => {
+    button("Staff").click();
+    named("Hire a barista").click();
+    expect(words("panel-staff")).toContain("TomBarista, $25 a day. Has no coffee machine to work at");
+    expect(words("foot")).toContain("Wages and rent come to $110.");
+    named("Let Tom go").click();
+    expect(document.activeElement).toBe(named("Let Mei go"));
+    named("Let Kofi go").click();
+    expect(words("panel-staff")).toContain("1 kitchen bench with no cook.");
+    named("Let Mei go").click();
+    expect(words("foot")).toContain("Before you open:Hire a waiter");
+    expect(button("Open for the day").disabled).toBe(true);
+    for (let hired = 0; hired < 9; hired++) named("Hire a waiter").click();
+    expect(builder.business.staff).toHaveLength(10);
+    expect(new Set(builder.business.staff.map(({ name }) => name)).size).toBe(10);
+    expect(named("Hire a waiter").disabled).toBe(true);
+    expect(button("Open for the day").disabled).toBe(false);
+  });
+
+  it("puts dishes on and off the menu and says how guests see each price", () => {
+    button("Menu").click();
+    const row = (): string => document.querySelector("#panel-menu .row")!.textContent!;
+    expect(row()).toBe("Flat white−$5.50+Guests find this fairCosts $1");
+    named("Raise the price of Flat white").click();
+    named("Raise the price of Flat white").click();
+    expect(row()).toContain("$6.50+Guests find this dear");
+    for (let step = 0; step < 5; step++) named("Raise the price of Flat white").click();
+    expect(row()).toContain("$9+Guests will walk out");
+    for (let step = 0; step < 20; step++) named("Lower the price of Flat white").click();
+    expect(row()).toContain("$0.50+Guests find this a bargain");
+    expect(document.activeElement).toBe(named("Raise the price of Flat white"));
+    document.querySelector<HTMLInputElement>("#panel-menu input")!.click();
+    expect(row()).toContain("Not on the menu");
+    expect(builder.business.menu.flatwhite.on).toBe(false);
+  });
+
+  it("orders stock the player can pay for", () => {
+    button("Stock").click();
+    expect(words("panel-stock")).toContain("Eggs0 left, running low. $1.60 each.");
+    expect(button("Nothing to order yet").disabled).toBe(true);
+    named("Order more: Eggs").click();
+    named("Order more: Eggs").click();
+    named("Order fewer: Eggs").click();
+    button("Order for $8").click();
+    expect(words("panel-stock")).toContain("Eggs5 left. $1.60 each.");
+    expect(words("top")).toContain("$692");
+    expect(words("tip")).toBe("Stock delivered");
+    for (let step = 0; step < 70; step++) named("Order more: Carrot cake slices").click();
+    expect(button("Not enough cash for this order").disabled).toBe(true);
+  });
+
+  it("warns while open when something on the menu is running low", () => {
+    builder.manage((business) => ({ ...business, stock: { ...business.stock, cheese: 2 } }));
+    button("Open for the day").click();
+    expect([hidden("tabs"), hidden("trade")]).toEqual([true, false]);
+    expect(words("trade")).toContain("Running low: cheese");
+    expect(words("trade")).not.toContain("eggs");
   });
 });
 

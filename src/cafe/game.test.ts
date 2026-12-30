@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Builder } from "./builder";
-import { newBusiness } from "./business";
+import { hire, letGo, newBusiness } from "./business";
 import { Game } from "./game";
 
 const starting = (): Game => new Game(new Builder(newBusiness()), () => 1);
@@ -21,7 +21,18 @@ describe("Game", () => {
     builder.turn();
     builder.sell();
     builder.expand();
+    builder.manage((business) => ({ ...business, staff: [] }));
     expect(builder).toMatchObject({ held: undefined, picked: undefined, notice: undefined, business: before });
+  });
+
+  it("stays closed while something is missing", () => {
+    const game = starting();
+    game.builder.manage((business) => letGo(business, 3));
+    game.open();
+    expect(game.day).toBeUndefined();
+    game.builder.manage((business) => hire(business, "waiter"));
+    game.open();
+    expect(game.day).toBeDefined();
   });
 
   it("pauses, and runs faster at higher speeds", () => {

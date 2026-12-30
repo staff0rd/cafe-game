@@ -20,3 +20,5 @@ export function money(amount: number): string {
 export function write(on: Element, words: string): void {
   if (on.textContent !== words) on.textContent = words;
 }
+
+export const count = (number: number, thing: string, plural = "s"): string => `${number} ${thing}${number === 1 ? "" : plural}`;

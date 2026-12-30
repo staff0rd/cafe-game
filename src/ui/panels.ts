@@ -2,10 +2,15 @@ import type { Builder } from "../cafe/builder";
 import { canAfford, canExpand, EXPANSION, sellingPrice, SHOP } from "../cafe/business";
 import type { Game } from "../cafe/game";
 import type { PieceType } from "../cafe/layout";
-import { element, money, write } from "./dom";
+import { count, element, money, write } from "./dom";
+import { drawMenuPanel } from "./menu";
+import { drawStaffPanel } from "./staff";
+import { drawStockPanel } from "./stock";
+import { drawTabs } from "./tabs";
 
 interface Places {
   header: HTMLElement;
+  tabs: HTMLElement;
   body: HTMLElement;
   tip: HTMLElement;
   pick: HTMLElement;
@@ -53,15 +58,13 @@ function drawBuildPanel(body: HTMLElement, floor: HTMLElement, builder: Builder)
   });
   const summary = element("p", { className: "soft" });
   body.append(
-    element("h2", { textContent: "Build" }),
     shop,
     element("div", { className: "row" }, element("div", {}, element("h3", { textContent: "Make the room bigger" }), bigger), expand),
     summary,
   );
 
   builder.onChange(() => {
-    const { business, held, moving, locked } = builder;
-    body.hidden = locked;
+    const { business, held, moving } = builder;
     for (const { type, button } of buttons) {
       button.disabled = !canAfford(business, type);
       button.setAttribute("aria-pressed", String(held?.type === type && !moving));
@@ -70,8 +73,7 @@ function drawBuildPanel(body: HTMLElement, floor: HTMLElement, builder: Builder)
     bigger.textContent =
       cols >= EXPANSION.mostCols ? "The room is as big as it goes." : `Two more columns, ${cols} to ${cols + EXPANSION.cols} tiles wide.`;
     expand.disabled = !canExpand(business);
-    const seats = builder.floor.seats.length;
-    summary.textContent = `${seats} ${seats === 1 ? "seat" : "seats"}. Click anything in the room to move, turn or sell it.`;
+    summary.textContent = `${count(builder.service.seats.length, "seat")}. Click anything in the room to move, turn or sell it.`;
   });
 }
 
@@ -107,10 +109,15 @@ function drawTip(tip: HTMLElement, builder: Builder): void {
   });
 }
 
-export function drawPanels({ header, body, tip, pick, floor }: Places, game: Game): void {
+export function drawPanels({ header, tabs, body, tip, pick, floor }: Places, game: Game): void {
   const { builder } = game;
   drawHeader(header, game);
-  drawBuildPanel(body, floor, builder);
+  drawTabs({ tabs, body }, builder, [
+    { name: "Build", draw: (panel) => drawBuildPanel(panel, floor, builder) },
+    { name: "Staff", draw: (panel) => drawStaffPanel(panel, builder) },
+    { name: "Menu", draw: (panel) => drawMenuPanel(panel, builder) },
+    { name: "Stock", draw: (panel) => drawStockPanel(panel, builder) },
+  ]);
   drawPicked(pick, floor, builder);
   drawTip(tip, builder);
 }

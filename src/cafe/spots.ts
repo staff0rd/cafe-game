@@ -26,14 +26,18 @@ interface Bench {
   pickup: Flat;
 }
 
-/** Where everyone stands during a day. None of these spots is in the way of someone using a seat. */
-export interface Spots {
+/** What can be used to serve guests, and where staff stand to do it. */
+export interface ServiceSpots {
   /** Seats a waiter can get to. */
   seats: readonly Seat[];
   /** Where a waiter stands to serve each seat, by its id. */
   service: ReadonlyMap<number, Flat>;
   /** Benches that can be worked at and picked up from. */
   benches: readonly Bench[];
+}
+
+/** Where everyone stands during a day. None of these spots is in the way of someone using a seat. */
+export interface Spots extends ServiceSpots {
   /** Where staff without a bench wait for something to do, by their id. */
   rests: ReadonlyMap<number, Flat>;
   /** Where guests wait for a seat, nearest the door first. */
@@ -68,13 +72,19 @@ export function assignBenches<B extends { type: PieceType }>(staff: readonly Sta
   return assigned;
 }
 
-export function findSpots(layout: Layout, floor: Floor, staff: readonly StaffMember[]): Spots {
+/** Ways to choose somewhere to stand that is in nobody's way. */
+function standing(layout: Layout, floor: Floor) {
   const places = placesToStand(layout, floor);
   const workers = floor.stations.map(({ at }) => at);
-  const nearest = (to: Flat, suits: (place: Flat) => boolean): Flat | undefined =>
-    [...places].sort((a, b) => apart(a, to) - apart(b, to)).find(suits);
-  const reachable = (place: Flat): boolean => floor.route(place, INSIDE_DOOR, workers) !== undefined;
+  return {
+    workers,
+    nearest: (to: Flat, suits: (place: Flat) => boolean): Flat | undefined =>
+      [...places].sort((a, b) => apart(a, to) - apart(b, to)).find(suits),
+    reachable: (place: Flat): boolean => floor.route(place, INSIDE_DOOR, workers) !== undefined,
+  };
+}
 
+export function findServiceSpots(layout: Layout, floor: Floor, { nearest, reachable } = standing(layout, floor)): ServiceSpots {
   const service = new Map<number, Flat>();
   for (const seat of floor.seats) {
     const spot = nearest(sittingAt(seat), reachable);
@@ -86,6 +96,13 @@ export function findSpots(layout: Layout, floor: Floor, staff: readonly StaffMem
     const pickup = nearest(at, reachable);
     return pickup ? [{ id, type: piece.type, centre: centreOf(piece), at, pickup }] : [];
   });
+  return { seats, service, benches };
+}
+
+export function findSpots(layout: Layout, floor: Floor, staff: readonly StaffMember[]): Spots {
+  const ways = standing(layout, floor);
+  const { workers, nearest, reachable } = ways;
+  const { seats, service, benches } = findServiceSpots(layout, floor, ways);
 
   const busy = [...service.values(), ...benches.map(({ pickup }) => pickup)];
   const goals = [...busy, ...seats.map(approachOf)];

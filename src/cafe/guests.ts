@@ -2,8 +2,8 @@ import { bumps, type Flat } from "../three/avoidance";
 import { approachOf, gettingUp, headingAt, type Seat, SEATED_SECONDS, seated, seatPoint, sittingDown } from "../three/seating";
 import { outdoors } from "./floor";
 import { DOOR, type Layout } from "./layout";
-import { DISH_IDS, DISHES } from "./menu";
-import { type Complaint, type Guest, journeyTo, othersNear, seatOf, type Shift } from "./shift";
+import { dishesToOffer, viewOfPrice } from "./menu";
+import { finished, type Guest, journeyTo, othersNear, seatOf, type Shift } from "./shift";
 import { apart, setOff, stand, STILL, TURN_SPEED, turnToward, walkOn, yawTowards } from "./walking";
 
 const WALK_SPEED = 1.3;
@@ -50,11 +50,6 @@ function findSeat(shift: Shift): Seat | undefined {
 
 const queueing = ({ activity }: Guest): boolean => activity.kind === "queueing";
 
-function complain(guest: Guest, complaint: Complaint, { complaints }: Shift): Guest {
-  complaints.push(complaint);
-  return { ...guest, order: undefined };
-}
-
 function walk(guest: Guest, activity: Doing<"arriving" | "leaving">, index: number, shift: Shift): Guest | undefined {
   const { walker, journey } = walkOn(guest, activity.journey, {
     floor: shift.floor,
@@ -79,34 +74,35 @@ function queue(guest: Guest, activity: Doing<"queueing">, index: number, shift: 
   }
   const patience = guest.patience - seconds / QUEUE_SECONDS;
   if (patience > 0) return { ...guest, patience, pose: stand(guest, seconds) };
-  const leaving: Guest = { ...guest, patience: 0, activity: { kind: "leaving", journey: journeyTo(shift, guest.position, floor.exit) } };
-  return complain(leaving, "No free seat", shift);
+  shift.complaints.push("No free seat");
+  return { ...guest, patience: 0, activity: { kind: "leaving", journey: journeyTo(shift, guest.position, floor.exit) } };
 }
 
 /** Choosing, waiting for their order, eating and paying. */
 function dine(guest: Guest, activity: Doing<"seated">, shift: Shift): Guest {
-  const { spots, staff, random, seconds, sales } = shift;
+  const { spots, staff, menu, stock, random, seconds, sales } = shift;
   const { order } = guest;
-  const finish = (finished: Guest): Guest => ({ ...finished, order: undefined, activity: { ...activity, finished: true } });
   if (activity.finished) return guest;
   if (!order) {
     if (activity.elapsed < CHOOSING_SECONDS) return guest;
     const manned = new Set(staff.map(({ bench }) => bench));
     const benches = new Set(spots.benches.filter(({ id }) => manned.has(id)).map(({ type }) => type));
-    const choices = DISH_IDS.filter((id) => benches.has(DISHES[id].bench));
-    if (choices.length === 0) return finish(complain(guest, "Nothing they wanted could be made", shift));
-    return { ...guest, order: { dish: choices[Math.floor(random() * choices.length)], stage: "asking" } };
+    const choices = dishesToOffer(menu, stock, benches);
+    if (choices.length === 0) return finished(guest, shift, "Nothing they wanted was in stock");
+    const dish = choices[Math.floor(random() * choices.length)];
+    if (viewOfPrice(dish, menu[dish].price) === "too much") return finished(guest, shift, "Prices too high");
+    return { ...guest, order: { dish, stage: "asking" } };
   }
   if (order.stage === "eating") {
     const eaten = activity.eaten + seconds;
     if (eaten < EATING_SECONDS) return { ...guest, activity: { ...activity, eaten } };
-    sales.push({ guest: guest.id, dish: order.dish, price: DISHES[order.dish].price });
-    return finish(guest);
+    sales.push({ guest: guest.id, dish: order.dish, price: menu[order.dish].price });
+    return finished(guest, shift);
   }
   // Nobody walks out on food they can see coming.
   if (order.stage === "carried") return guest;
   const patience = guest.patience - seconds / ORDER_SECONDS;
-  return patience > 0 ? { ...guest, patience } : finish(complain({ ...guest, patience: 0 }, "Waited too long", shift));
+  return patience > 0 ? { ...guest, patience } : finished({ ...guest, patience: 0 }, shift, "Waited too long");
 }
 
 function sit(guest: Guest, activity: Doing<"sittingDown" | "seated" | "gettingUp">, index: number, shift: Shift): Guest {

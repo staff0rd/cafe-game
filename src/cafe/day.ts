@@ -4,10 +4,11 @@ import type { Business } from "./business";
 import type { Floor } from "./floor";
 import { arrive, stepGuest, wayIn } from "./guests";
 import type { Layout } from "./layout";
-import type { DishId } from "./menu";
+import type { DishId, Menu } from "./menu";
 import type { Complaint, Guest, Sale, Shift, Worker } from "./shift";
 import { findSpots, type Spots } from "./spots";
 import { wagesOf } from "./staff";
+import type { Stock } from "./stock";
 import { startStaff, stepWorker } from "./workers";
 
 /** How long the doors stay open, about three minutes at normal speed. */
@@ -25,6 +26,8 @@ export interface Day {
   readonly layout: Layout;
   readonly floor: Floor;
   readonly spots: Spots;
+  readonly menu: Menu;
+  readonly stock: Stock;
   /** Seconds since the doors opened. */
   readonly clock: number;
   /** When the guests still to come will turn up. */
@@ -56,7 +59,7 @@ export const takingsOf = ({ sales }: Pick<Day, "sales">): number => sales.reduce
 
 export function openDay(business: Business, floor: Floor, seed: number): Day {
   const random = createRandom(seed);
-  const { layout, staff } = business;
+  const { layout, staff, menu, stock } = business;
   const spots = findSpots(layout, floor, staff);
   const expected = guestsExpected(business);
   const due = Array.from({ length: expected }, (_, index) => ((index + random()) / expected) * ARRIVING_SECONDS);
@@ -64,6 +67,8 @@ export function openDay(business: Business, floor: Floor, seed: number): Day {
     layout,
     floor,
     spots,
+    menu,
+    stock,
     clock: 0,
     due,
     guests: [],
@@ -76,13 +81,15 @@ export function openDay(business: Business, floor: Floor, seed: number): Day {
 }
 
 export function stepDay(day: Day, seconds: number): Day {
-  const { layout, floor, spots } = day;
+  const { layout, floor, spots, menu } = day;
   const random = createRandom(day.random);
   const everyone = [...day.guests, ...day.staff];
   const shift: Shift = {
     layout,
     floor,
     spots,
+    menu,
+    stock: day.stock,
     random,
     seconds,
     people: new Neighbourhood(everyone.map(({ position, velocity }) => ({ position, velocity }))),
@@ -116,8 +123,8 @@ export function stepDay(day: Day, seconds: number): Day {
     due = due.slice(1);
     nextId += 1;
   }
-  const { staff, sales, complaints } = shift;
-  return { ...day, clock, due, guests, staff, sales, complaints, random: random.state(), nextId };
+  const { staff, sales, complaints, stock } = shift;
+  return { ...day, stock, clock, due, guests, staff, sales, complaints, random: random.state(), nextId };
 }
 
 export const isOver = ({ clock, guests }: Day): boolean =>
@@ -150,7 +157,7 @@ export function closeDay(business: Business, day: Day): { business: Business; su
   }));
   const complaints = tally(day.complaints).map(([complaint, count]) => ({ complaint, count }));
   return {
-    business: { ...business, cash: business.cash + profit },
+    business: { ...business, cash: business.cash + profit, stock: day.stock },
     summary: { day: business.day, served: day.sales.length, sold, takings, wages, rent, profit, complaints },
   };
 }

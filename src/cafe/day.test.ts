@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { newBusiness } from "./business";
 import { closeDay, DAY_SECONDS, type Day, guestsExpected, RENT, takingsOf, timeOfDay } from "./day";
 import { furnish } from "./furnish";
-import { DISHES } from "./menu";
+import { DISH_IDS, DISHES, type DishId, type Menu, STARTING_MENU } from "./menu";
 import type { Guest } from "./shift";
 import { STARTING_STAFF, wagesOf } from "./staff";
+import { STARTING_STOCK } from "./stock";
 import { apart, blend } from "./walking";
 import { watchDay } from "./watch";
 
@@ -97,7 +98,7 @@ describe("a day that goes badly", () => {
     expect(day.sales.length).toBeGreaterThan(0);
     for (const { dish } of day.sales) expect(DISHES[dish].bench).toBe("coffee");
     const idle = watchDay(1, { staff: STARTING_STAFF.filter(({ role }) => role === "waiter") });
-    expect(idle.complaints).toContain("Nothing they wanted could be made");
+    expect(idle.complaints).toContain("Nothing they wanted was in stock");
   });
 
   it("has guests wait inside for a seat, then leave when none comes free", TIMEOUT, () => {
@@ -116,6 +117,45 @@ describe("a day that goes badly", () => {
     const business = newBusiness();
     const { summary } = closeDay(business, watchDay(1, without("waiter")));
     expect(summary).toMatchObject({ served: 0, takings: 0, wages: 70, rent: RENT, profit: -85 });
+  });
+});
+
+describe("the menu and stock", () => {
+  const menuOf = (...dishes: DishId[]): Menu =>
+    Object.fromEntries(DISH_IDS.map((id) => [id, { ...STARTING_MENU[id], on: dishes.includes(id) }])) as Menu;
+
+  it("sells only what is on the menu, at the player's prices, using up the ingredients", TIMEOUT, () => {
+    const menu = { ...menuOf("tea", "cake"), tea: { on: true, price: 6 } };
+    const business = { ...newBusiness(), stock: { ...STARTING_STOCK, tea: 30, cake: 30 } };
+    const day = watchDay(2, { ...business, menu });
+    const sold = (dish: DishId) => day.sales.filter((sale) => sale.dish === dish);
+    expect(day.complaints).toEqual([]);
+    expect(sold("tea").length + sold("cake").length).toBe(day.sales.length);
+    expect(new Set(sold("tea").map(({ price }) => price))).toEqual(new Set([6]));
+    const { stock } = closeDay(business, day).business;
+    expect(stock).toEqual({ ...business.stock, tea: 30 - sold("tea").length, milk: 22 - sold("tea").length, cake: 30 - sold("cake").length });
+  });
+
+  it("loses guests once the stock runs out, and never uses more than there is", TIMEOUT, () => {
+    let short = false;
+    const day = watchDay(1, { menu: menuOf("tea"), stock: { ...STARTING_STOCK, tea: 3 }, reputation: 5 }, ({ stock }) => {
+      short ||= Object.values(stock).some((left) => left < 0);
+    });
+    expect(short).toBe(false);
+    expect(day.stock.tea).toBe(0);
+    expect(day.sales).toHaveLength(3);
+    expect(day.complaints).toContain("Their order ran out");
+    expect(day.complaints).toContain("Nothing they wanted was in stock");
+    expect(day.guests).toEqual([]);
+  });
+
+  it("has guests walk out when prices are too high, but not when they are only dear", TIMEOUT, () => {
+    const priced = (share: number): Menu =>
+      Object.fromEntries(DISH_IDS.map((id) => [id, { on: STARTING_MENU[id].on, price: DISHES[id].fair * share }])) as Menu;
+    const steep = watchDay(1, { menu: priced(1.7) });
+    expect(steep.sales).toEqual([]);
+    expect(new Set(steep.complaints)).toEqual(new Set(["Prices too high"]));
+    expect(watchDay(1, { menu: priced(1.5) }).complaints).not.toContain("Prices too high");
   });
 });
 

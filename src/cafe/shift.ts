@@ -3,12 +3,13 @@ import type { Body, Flat, Neighbourhood } from "../three/avoidance";
 import type { Seat } from "../three/seating";
 import type { Floor } from "./floor";
 import type { Layout } from "./layout";
-import type { DishId } from "./menu";
+import type { DishId, Menu } from "./menu";
 import type { Spots } from "./spots";
 import type { Role } from "./staff";
+import type { Stock } from "./stock";
 import { type Journey, setOff, type Walker } from "./walking";
 
-export type Complaint = "No free seat" | "Waited too long" | "Nothing they wanted could be made";
+export type Complaint = "No free seat" | "Waited too long" | "Prices too high" | "Nothing they wanted was in stock" | "Their order ran out";
 
 export interface Order {
   readonly dish: DishId;
@@ -73,6 +74,9 @@ export interface Shift {
   readonly layout: Layout;
   readonly floor: Floor;
   readonly spots: Spots;
+  readonly menu: Menu;
+  /** What is left, going down as dishes are made. */
+  stock: Stock;
   readonly random: Random;
   readonly seconds: number;
   /** The guests, then the staff. */
@@ -99,4 +103,11 @@ export function changeOrder({ guests }: Shift, id: number, change: Partial<Order
   const index = guests.findIndex((guest) => guest.id === id);
   const { order } = guests[index];
   if (order) guests[index] = { ...guests[index], order: { ...order, ...change } };
+}
+
+/** A guest who has had enough at their table, because they have eaten or because something went wrong. */
+export function finished(guest: Guest, shift: Shift, complaint?: Complaint): Guest {
+  if (complaint) shift.complaints.push(complaint);
+  const { activity } = guest;
+  return { ...guest, order: undefined, activity: activity.kind === "seated" ? { ...activity, finished: true } : activity };
 }

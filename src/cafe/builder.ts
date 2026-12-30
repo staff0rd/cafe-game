@@ -2,6 +2,7 @@ import { type Business, buyPiece, canAfford, canExpand, expand, movePiece, sellP
 import { createFloor, type Floor } from "./floor";
 import type { Piece, PieceType } from "./layout";
 import { whyNot } from "./placement";
+import { findServiceSpots, type ServiceSpots } from "./spots";
 
 export type Tile = Pick<Piece, "c" | "r">;
 
@@ -15,6 +16,8 @@ const turned = (piece: Piece): Piece => ({ ...piece, rot: ((piece.rot + 1) % 4) 
 /** What the player is doing to the furniture, by mouse or keyboard. */
 export class Builder {
   floor: Floor;
+  /** The seats and benches that can be used, now the furniture is where it is. */
+  service: ServiceSpots;
   /** The piece about to be put down: a new one, or one being moved. */
   held?: Piece;
   /** Why the held piece can't go where it is. */
@@ -31,6 +34,7 @@ export class Builder {
 
   constructor(public business: Business) {
     this.floor = createFloor(business.layout);
+    this.service = findServiceSpots(business.layout, this.floor);
   }
 
   onChange(watcher: () => void): void {
@@ -59,6 +63,15 @@ export class Builder {
   unlock(business: Business): void {
     this.business = business;
     this.locked = false;
+    this.changed();
+  }
+
+  /** Changes the staff, menu or stock, which leaves the furniture where it is. */
+  manage(change: (business: Business) => Business, said?: string): void {
+    if (this.locked) return;
+    this.letGo();
+    this.business = change(this.business);
+    if (said) this.message = { text: said, bad: false };
     this.changed();
   }
 
@@ -193,6 +206,7 @@ export class Builder {
   private furnish(business: Business): void {
     this.business = business;
     this.floor = createFloor(business.layout);
+    this.service = findServiceSpots(business.layout, this.floor);
   }
 
   private changed(): void {

@@ -35,7 +35,7 @@ async function start(): Promise<void> {
     }
   });
   const game = new Game(builder, Date.now);
-  drawPanels({ header: byId("top"), body: byId("body"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas }, game);
+  drawPanels({ header: byId("top"), tabs: byId("tabs"), body: byId("body"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas }, game);
   drawTrading({ panel: byId("trade"), foot: byId("foot"), dialog: byId("summary") as HTMLDialogElement }, game);
   addControls(
     stage.canvas,

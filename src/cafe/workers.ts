@@ -1,8 +1,9 @@
 import type { Flat } from "../three/avoidance";
 import { DISHES } from "./menu";
-import { changeOrder, type Guest, journeyTo, type Order, othersNear, seatOf, type Shift, type Worker } from "./shift";
+import { changeOrder, finished, type Guest, journeyTo, type Order, othersNear, seatOf, type Shift, type Worker } from "./shift";
 import { assignBenches, type Spots } from "./spots";
 import type { StaffMember } from "./staff";
+import { hasGoods, takeGoods } from "./stock";
 import { stand, STILL, TURN_SPEED, turnToward, walkOn, yawTowards } from "./walking";
 
 const WALK_SPEED = 1.9;
@@ -48,6 +49,12 @@ function make(worker: Worker, shift: Shift): Worker {
   if (!job) {
     const next = mostPressing(guests, "queued", (_, { dish }) => DISHES[dish].bench === bench.type);
     if (!next) return { ...worker, pose: stand(worker, seconds) };
+    const { uses } = DISHES[next.order!.dish];
+    if (!hasGoods(shift.stock, uses)) {
+      guests[guests.indexOf(next)] = finished(next, shift, "Their order ran out");
+      return { ...worker, pose: stand(worker, seconds) };
+    }
+    shift.stock = takeGoods(shift.stock, uses);
     changeOrder(shift, next.id, { stage: "making", bench: bench.id });
     return { ...worker, job: { kind: "making", guest: next.id, elapsed: 0 } };
   }
