@@ -117,6 +117,7 @@ describe("the Build panel", () => {
     expect(button("Coffee machine").disabled).toBe(true);
     expect(button("Table").disabled).toBe(false);
     expect(document.querySelector("#body")!.textContent).toContain("11 to 13 tiles wide");
+    expect(document.querySelector("#body")!.textContent).toContain("7 seats. Charm 33%.");
   });
 });
 
@@ -148,6 +149,42 @@ describe("opening for the day", () => {
     expect(dialog.open).toBe(false);
     expect([hidden("body"), hidden("trade")]).toEqual([false, true]);
     expect(document.querySelector("#top")!.textContent).toContain(`Day2Cash${money(builder.business.cash)}`);
+    expect(document.activeElement).toBe(button("Open for the day"));
+  });
+});
+
+describe("reputation and debt", () => {
+  const dialog = (): HTMLDialogElement => document.querySelector("dialog")!;
+  const sellOut = (cash: number): void =>
+    builder.manage((business) => ({ ...business, cash, stock: { ...business.stock, beans: 0, tea: 0, cake: 0, bread: 0 } }));
+
+  it("explains what moved the reputation", { timeout: 60_000 }, () => {
+    button("Open for the day").click();
+    while (!game.summary) game.advance(1);
+    const { after } = game.summary.reputation;
+    expect(dialog().textContent).toMatch(new RegExp(`Reputation (up|down) 0\\.\\d to ${after.toFixed(1)} stars`));
+    expect(dialog().textContent).toMatch(/Guests gave the day \d\.\d of 5 stars\./);
+    expect(dialog().textContent).toMatch(/Too few plants and lamps: −0\.\d/);
+    expect(document.querySelector("#top")!.textContent).toContain(`${after.toFixed(1)} of 5 stars`);
+  });
+
+  it("warns about debt, then closes the cafe and offers a new one", () => {
+    sellOut(0);
+    expect(button("Open for the day").disabled).toBe(true);
+    button("Stay closed today, for $85").click();
+    expect(dialog().textContent).toContain("You are in debt. 2 more days like this and the cafe closes.");
+    expect(dialog().textContent).toContain("Reputation steady at 2.8 stars");
+    button("Get ready for day 2").click();
+    expect(document.querySelector("#foot")!.textContent).toContain("In debt for 1 of 3 days.");
+    button("Stay closed today").click();
+    expect(dialog().textContent).toContain("1 more day like this");
+    button("Get ready for day 3").click();
+    button("Stay closed today").click();
+    expect(dialog().textContent).toContain("The cafe has closed3 days in debt in a row, −$255 at the end. You kept it going for 3 days");
+    expect(dialog().textContent).toContain("Lost today$85");
+    button("Start a new cafe").click();
+    expect(dialog().open).toBe(false);
+    expect(document.querySelector("#top")!.textContent).toContain("Day1Cash$700");
     expect(document.activeElement).toBe(button("Open for the day"));
   });
 });

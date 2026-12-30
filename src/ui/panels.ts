@@ -2,6 +2,7 @@ import type { Builder } from "../cafe/builder";
 import { canAfford, canExpand, EXPANSION, sellingPrice, SHOP } from "../cafe/business";
 import type { Game } from "../cafe/game";
 import type { PieceType } from "../cafe/layout";
+import { charmOf } from "../cafe/reputation";
 import { count, element, money, write } from "./dom";
 import { drawMenuPanel } from "./menu";
 import { drawStaffPanel } from "./staff";
@@ -73,7 +74,7 @@ function drawBuildPanel(body: HTMLElement, floor: HTMLElement, builder: Builder)
     bigger.textContent =
       cols >= EXPANSION.mostCols ? "The room is as big as it goes." : `Two more columns, ${cols} to ${cols + EXPANSION.cols} tiles wide.`;
     expand.disabled = !canExpand(business);
-    summary.textContent = `${count(builder.service.seats.length, "seat")}. Click anything in the room to move, turn or sell it.`;
+    summary.textContent = `${count(builder.service.seats.length, "seat")}. Charm ${Math.round(charmOf(business.layout) * 100)}%. Click anything in the room to move, turn or sell it.`;
   });
 }
 

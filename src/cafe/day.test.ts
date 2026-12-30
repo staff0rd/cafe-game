@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { newBusiness } from "./business";
-import { closeDay, DAY_SECONDS, type Day, guestsExpected, RENT, takingsOf, timeOfDay } from "./day";
+import { closeDay, DAY_SECONDS, type Day, guestsExpected, RENT, stayClosed, takingsOf, timeOfDay } from "./day";
 import { furnish } from "./furnish";
 import { DISH_IDS, DISHES, type DishId, type Menu, STARTING_MENU } from "./menu";
+import { charmOf, judge } from "./reputation";
 import type { Guest } from "./shift";
 import { STARTING_STAFF, wagesOf } from "./staff";
 import { STARTING_STOCK } from "./stock";
@@ -166,9 +167,9 @@ describe("closeDay", () => {
     const day: Day = {
       ...empty,
       sales: [
-        { guest: 1, dish: "tea", price: 5 },
-        { guest: 2, dish: "eggs", price: 18 },
-        { guest: 3, dish: "tea", price: 5 },
+        { guest: 1, dish: "tea", price: 5, patience: 1 },
+        { guest: 2, dish: "eggs", price: 18, patience: 0.5 },
+        { guest: 3, dish: "tea", price: 5, patience: 1 },
       ],
       complaints: ["Waited too long", "No free seat", "No free seat"],
     };
@@ -184,8 +185,18 @@ describe("closeDay", () => {
       rent: RENT,
       profit: 28 - wages - RENT,
       complaints: [{ complaint: "No free seat", count: 2 }, { complaint: "Waited too long", count: 1 }],
+      reputation: judge(business.reputation, charmOf(business.layout), day.sales, day.complaints),
+      daysInDebt: 0,
     });
-    expect(after).toEqual({ ...business, cash: business.cash + 28 - wages - RENT });
+    expect(after).toEqual({ ...business, cash: business.cash + 28 - wages - RENT, reputation: summary.reputation.after });
+  });
+
+  it("counts the days in a row that end in debt", () => {
+    const poor = stayClosed({ ...newBusiness(), cash: 100 }).business;
+    expect(poor).toMatchObject({ cash: 15, daysInDebt: 0, reputation: 2.8 });
+    const owing = stayClosed(stayClosed(poor).business).business;
+    expect(owing).toMatchObject({ cash: -155, daysInDebt: 2 });
+    expect(stayClosed({ ...owing, cash: 85 }).business.daysInDebt).toBe(0);
   });
 });
 

@@ -67,6 +67,8 @@ export interface Sale {
   readonly guest: number;
   readonly dish: DishId;
   readonly price: number;
+  /** What was left of the guest's patience when their food came, from 1 to 0. */
+  readonly patience: number;
 }
 
 /** Everything shared by everyone in the cafe during one step, kept up to date as each takes their turn. */

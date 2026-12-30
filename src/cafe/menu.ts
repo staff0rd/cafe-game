@@ -30,12 +30,15 @@ export const STARTING_MENU = Object.fromEntries(DISH_IDS.map((id) => [id, { on: 
 
 type PriceView = "bargain" | "fair" | "dear" | "too much";
 
+/** The shares of the fair price that guests see as fair. */
+export const FAIR_SHARES = { least: 0.85, most: 1.15 } as const;
+
 /** How guests see a price. They walk out rather than pay too much. */
 export function viewOfPrice(dish: DishId, price: number): PriceView {
   const share = price / DISHES[dish].fair;
   if (share > 1.6) return "too much";
-  if (share > 1.15) return "dear";
-  return share < 0.85 ? "bargain" : "fair";
+  if (share > FAIR_SHARES.most) return "dear";
+  return share < FAIR_SHARES.least ? "bargain" : "fair";
 }
 
 /** The dishes on the menu that can be made from the stock left at the benches someone is working. */

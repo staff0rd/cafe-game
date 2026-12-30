@@ -96,7 +96,7 @@ function dine(guest: Guest, activity: Doing<"seated">, shift: Shift): Guest {
   if (order.stage === "eating") {
     const eaten = activity.eaten + seconds;
     if (eaten < EATING_SECONDS) return { ...guest, activity: { ...activity, eaten } };
-    sales.push({ guest: guest.id, dish: order.dish, price: menu[order.dish].price });
+    sales.push({ guest: guest.id, dish: order.dish, price: menu[order.dish].price, patience: guest.patience });
     return finished(guest, shift);
   }
   // Nobody walks out on food they can see coming.

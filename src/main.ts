@@ -1,6 +1,7 @@
 import { Builder } from "./cafe/builder";
 import { newBusiness } from "./cafe/business";
 import { Game } from "./cafe/game";
+import { keepSaved, loadBusiness } from "./cafe/save";
 import { addControls } from "./ui/controls";
 import { drawPanels } from "./ui/panels";
 import { drawTrading } from "./ui/trading";
@@ -17,7 +18,7 @@ const byId = (id: string): HTMLElement => document.getElementById(id)!;
 
 async function start(): Promise<void> {
   const stage = createStage(byId("stage"));
-  const builder = new Builder(newBusiness());
+  const builder = new Builder(loadBusiness(() => localStorage) ?? newBusiness());
   const cafe = new CafeDrawing(stage.scene);
   const marks = new BuildMarks(stage.scene);
   const people = new People(stage.scene);
@@ -35,6 +36,7 @@ async function start(): Promise<void> {
     }
   });
   const game = new Game(builder, Date.now);
+  keepSaved(game, () => localStorage);
   drawPanels({ header: byId("top"), tabs: byId("tabs"), body: byId("body"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas }, game);
   drawTrading({ panel: byId("trade"), foot: byId("foot"), dialog: byId("summary") as HTMLDialogElement }, game);
   addControls(

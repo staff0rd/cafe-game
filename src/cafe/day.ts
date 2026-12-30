@@ -5,6 +5,7 @@ import type { Floor } from "./floor";
 import { arrive, stepGuest, wayIn } from "./guests";
 import type { Layout } from "./layout";
 import type { DishId, Menu } from "./menu";
+import { charmOf, judge, type Verdict } from "./reputation";
 import type { Complaint, Guest, Sale, Shift, Worker } from "./shift";
 import { findSpots, type Spots } from "./spots";
 import { wagesOf } from "./staff";
@@ -20,6 +21,8 @@ const LAST_GUESTS_SECONDS = 120;
 const OPENS_AT = 8;
 const HOURS_OPEN = 8;
 export const RENT = 15;
+/** How many people come in a day for each star of reputation. */
+const GUESTS_PER_STAR = 6;
 
 /** Everything that decides what happens next in a day of trading. Steps never change one, so any can be kept. */
 export interface Day {
@@ -51,9 +54,12 @@ export interface Summary {
   rent: number;
   profit: number;
   complaints: { complaint: Complaint; count: number }[];
+  reputation: Verdict;
+  /** How many days in a row have now ended in debt. */
+  daysInDebt: number;
 }
 
-export const guestsExpected = ({ reputation }: Pick<Business, "reputation">): number => Math.round(6 + reputation * 4);
+export const guestsExpected = ({ reputation }: Pick<Business, "reputation">): number => Math.round(reputation * GUESTS_PER_STAR);
 export const dailyCosts = ({ staff }: Pick<Business, "staff">): number => wagesOf(staff) + RENT;
 export const takingsOf = ({ sales }: Pick<Day, "sales">): number => sales.reduce((total, { price }) => total + price, 0);
 
@@ -145,8 +151,11 @@ function tally<T>(items: readonly T[]): [item: T, count: number][] {
   return [...counts].sort((a, b) => b[1] - a[1]);
 }
 
-/** Adds up a day and pays the wages and rent. */
-export function closeDay(business: Business, day: Day): { business: Business; summary: Summary } {
+/** What is left to add up once a day is over. */
+type Trade = Pick<Day, "sales" | "complaints" | "stock">;
+
+/** Adds up a day, pays the wages and rent, and lets word get round about the cafe. */
+export function closeDay(business: Business, day: Trade): { business: Business; summary: Summary } {
   const takings = takingsOf(day);
   const [wages, rent] = [wagesOf(business.staff), RENT];
   const profit = takings - wages - rent;
@@ -156,8 +165,15 @@ export function closeDay(business: Business, day: Day): { business: Business; su
     takings: takingsOf({ sales: day.sales.filter((sale) => sale.dish === dish) }),
   }));
   const complaints = tally(day.complaints).map(([complaint, count]) => ({ complaint, count }));
+  const cash = business.cash + profit;
+  const daysInDebt = cash < 0 ? business.daysInDebt + 1 : 0;
+  const reputation = judge(business.reputation, charmOf(business.layout), day.sales, day.complaints);
   return {
-    business: { ...business, cash: business.cash + profit, stock: day.stock },
-    summary: { day: business.day, served: day.sales.length, sold, takings, wages, rent, profit, complaints },
+    business: { ...business, cash, reputation: reputation.after, daysInDebt, stock: day.stock },
+    summary: { day: business.day, served: day.sales.length, sold, takings, wages, rent, profit, complaints, reputation, daysInDebt },
   };
 }
+
+/** A day without opening, which still has to be paid for. */
+export const stayClosed = (business: Business): ReturnType<typeof closeDay> =>
+  closeDay(business, { sales: [], complaints: [], stock: business.stock });

@@ -69,4 +69,27 @@ describe("Game", () => {
     game.open();
     expect(game.day?.clock).toBe(0);
   });
+
+  it("can stay closed when it can't open, until three days in debt close it for good", () => {
+    const game = starting();
+    const { builder } = game;
+    game.stayClosed();
+    expect(game.summary).toBeUndefined();
+    builder.manage((business) => ({ ...business, cash: 0, stock: { ...business.stock, beans: 0, tea: 0, cake: 0, bread: 0 } }));
+    for (const daysInDebt of [1, 2]) {
+      game.stayClosed();
+      expect(game.summary).toMatchObject({ served: 0, profit: -85, daysInDebt });
+      expect(builder.locked).toBe(true);
+      game.next();
+    }
+    game.stayClosed();
+    expect(game.broke).toBe(true);
+    game.next();
+    expect(builder).toMatchObject({ locked: true, business: { day: 3, cash: -255 } });
+    game.startAgain();
+    expect(game).toMatchObject({ broke: false, summary: undefined });
+    expect(builder).toMatchObject({ locked: false, business: newBusiness() });
+    game.open();
+    expect(game.day).toBeDefined();
+  });
 });

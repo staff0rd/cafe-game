@@ -35,7 +35,7 @@ it("shows what guests want, how patient they are, what is being made and the mon
   labels.show({ ...start, guests: [making], staff }, 0.1);
   expect(shown()).toEqual(["bubble low: Cheese toastie", "bubble work: Making cheese toastie"]);
 
-  const paid = { ...start, guests: [{ ...seated, order: undefined }], sales: [{ guest: 1, dish: "toastie" as const, price: 13 }] };
+  const paid = { ...start, guests: [{ ...seated, order: undefined }], sales: [{ guest: 1, dish: "toastie" as const, price: 13, patience: 1 }] };
   labels.show(paid, 0.1);
   expect(shown()).toEqual(["paid: +$13"]);
   labels.show(paid, 2);

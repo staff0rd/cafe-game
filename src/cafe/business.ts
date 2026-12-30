@@ -10,6 +10,8 @@ export interface Business {
   cash: number;
   /** One to five stars. */
   reputation: number;
+  /** How many days in a row have ended in debt. */
+  daysInDebt: number;
   layout: Layout;
   nextPieceId: number;
   staff: readonly StaffMember[];
@@ -28,12 +30,17 @@ export const SHOP: Record<PieceType, { name: string; cost: number; note: string 
 
 export const EXPANSION = { cost: 600, cols: 2, mostCols: 13 } as const;
 
+/** Ending this many days in a row in debt closes the cafe for good. */
+export const DEBT_LIMIT = 3;
+export const isBroke = ({ daysInDebt }: Pick<Business, "daysInDebt">): boolean => daysInDebt >= DEBT_LIMIT;
+
 export function newBusiness(): Business {
   const nextPieceId = Math.max(...STARTING_LAYOUT.pieces.map(({ id }) => id)) + 1;
   return {
     day: 1,
     cash: 700,
     reputation: 2.8,
+    daysInDebt: 0,
     layout: STARTING_LAYOUT,
     nextPieceId,
     staff: STARTING_STAFF,

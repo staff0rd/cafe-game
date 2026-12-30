@@ -66,6 +66,13 @@ export class Builder {
     this.changed();
   }
 
+  /** Swaps this cafe for another one altogether. */
+  restart(business: Business): void {
+    this.letGo();
+    this.furnish(business);
+    this.unlock(business);
+  }
+
   /** Changes the staff, menu or stock, which leaves the furniture where it is. */
   manage(change: (business: Business) => Business, said?: string): void {
     if (this.locked) return;
