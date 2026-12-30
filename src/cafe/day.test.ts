@@ -191,6 +191,17 @@ describe("closeDay", () => {
     expect(after).toEqual({ ...business, cash: business.cash + 28 - wages - RENT, reputation: summary.reputation.after });
   });
 
+  it("counts guests still waiting when the lights go out as unhappy", TIMEOUT, () => {
+    const business = newBusiness();
+    let midday: Day | undefined;
+    watchDay(1, {}, (day) => {
+      if (!midday && day.guests.some(({ order }) => order?.stage === "asking")) midday = day;
+    });
+    const waiting = midday!.guests.filter(({ activity }) => activity.kind !== "leaving" && activity.kind !== "gettingUp");
+    const { summary } = closeDay(business, midday!);
+    expect(summary.complaints).toEqual([{ complaint: "Waited too long", count: waiting.length }]);
+  });
+
   it("counts the days in a row that end in debt", () => {
     const poor = stayClosed({ ...newBusiness(), cash: 100 }).business;
     expect(poor).toMatchObject({ cash: 15, daysInDebt: 0, reputation: 2.8 });

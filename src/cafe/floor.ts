@@ -1,7 +1,7 @@
 import { BODY_WIDTH, type Flat } from "../three/avoidance";
 import { approachOf, CHAIR, CHAIR_REACH, FEET_AT, type Seat, seatPoint, TABLE_RADIUS, VISIT_PATH } from "../three/seating";
 import { DOOR, DOORWAY_HALF, isInside, type Layout, PAVING, pavingSlabs, type Piece, tableBeside, tileInFront, WALL_THICKNESS } from "./layout";
-import { findRoute } from "./route";
+import { createRouter } from "./route";
 
 const BODY_RADIUS = BODY_WIDTH / 2;
 /** Slightly less than the room someone leaves behind a chair they are pulling out. */
@@ -156,14 +156,8 @@ export function createFloor(layout: Layout): Floor {
     z0: Math.min(...areas.map(({ z0 }) => z0)),
     z1: Math.max(...areas.map(({ z1 }) => z1)),
   };
-  const route: Floor["route"] = (from, to, avoid = []) =>
-    findRoute({
-      from,
-      to,
-      bounds,
-      open: (point) => open(point) && !avoid.some((person) => distance(person, point) < BODY_WIDTH),
-      clear: (a, b) => clear(a, b) && !avoid.some((person) => distanceToLine(person, a, b) < BODY_WIDTH),
-    });
+  const findRoute = createRouter({ bounds, open, clear, berth: BODY_WIDTH });
+  const route: Floor["route"] = (from, to, avoid = []) => findRoute(from, to, avoid);
 
   const arrival = { x: PATH_X - 0.12, z: front };
   const exit = { x: 0.4, z: front };
@@ -223,11 +217,4 @@ export function createFloor(layout: Layout): Floor {
   }
 
   return { seats, stations, arrival, exit, onward, open: (point) => open(point), clear, route, tight: (a, b) => crowded.has(`${a.id}:${b.id}`) };
-}
-
-function distanceToLine(point: Flat, from: Flat, to: Flat): number {
-  const [dx, dz] = [to.x - from.x, to.z - from.z];
-  const length = dx * dx + dz * dz;
-  const t = length === 0 ? 0 : Math.min(1, Math.max(0, ((point.x - from.x) * dx + (point.z - from.z) * dz) / length));
-  return distance(point, { x: from.x + dx * t, z: from.z + dz * t });
 }

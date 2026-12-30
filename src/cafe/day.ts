@@ -152,7 +152,11 @@ function tally<T>(items: readonly T[]): [item: T, count: number][] {
 }
 
 /** What is left to add up once a day is over. */
-type Trade = Pick<Day, "sales" | "complaints" | "stock">;
+type Trade = Pick<Day, "sales" | "complaints" | "stock" | "guests">;
+
+/** Guests still being served, or waiting to be, when the lights go out. */
+const cutShort = ({ guests }: Trade): Complaint[] =>
+  guests.filter(({ activity }) => activity.kind !== "leaving" && activity.kind !== "gettingUp" && !(activity.kind === "seated" && activity.finished)).map(() => "Waited too long");
 
 /** Adds up a day, pays the wages and rent, and lets word get round about the cafe. */
 export function closeDay(business: Business, day: Trade): { business: Business; summary: Summary } {
@@ -164,10 +168,11 @@ export function closeDay(business: Business, day: Trade): { business: Business; 
     count,
     takings: takingsOf({ sales: day.sales.filter((sale) => sale.dish === dish) }),
   }));
-  const complaints = tally(day.complaints).map(([complaint, count]) => ({ complaint, count }));
+  const unhappy = [...day.complaints, ...cutShort(day)];
+  const complaints = tally(unhappy).map(([complaint, count]) => ({ complaint, count }));
   const cash = business.cash + profit;
   const daysInDebt = cash < 0 ? business.daysInDebt + 1 : 0;
-  const reputation = judge(business.reputation, charmOf(business.layout), day.sales, day.complaints);
+  const reputation = judge(business.reputation, charmOf(business.layout), day.sales, unhappy);
   return {
     business: { ...business, cash, reputation: reputation.after, daysInDebt, stock: day.stock },
     summary: { day: business.day, served: day.sales.length, sold, takings, wages, rent, profit, complaints, reputation, daysInDebt },
@@ -176,4 +181,4 @@ export function closeDay(business: Business, day: Trade): { business: Business; 
 
 /** A day without opening, which still has to be paid for. */
 export const stayClosed = (business: Business): ReturnType<typeof closeDay> =>
-  closeDay(business, { sales: [], complaints: [], stock: business.stock });
+  closeDay(business, { sales: [], complaints: [], guests: [], stock: business.stock });
