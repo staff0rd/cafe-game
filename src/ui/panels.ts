@@ -1,7 +1,8 @@
 import type { Builder } from "../cafe/builder";
 import { canAfford, canExpand, EXPANSION, sellingPrice, SHOP } from "../cafe/business";
+import type { Game } from "../cafe/game";
 import type { PieceType } from "../cafe/layout";
-import { element, money } from "./dom";
+import { element, money, write } from "./dom";
 
 interface Places {
   header: HTMLElement;
@@ -12,7 +13,7 @@ interface Places {
   floor: HTMLElement;
 }
 
-function drawHeader(header: HTMLElement, builder: Builder): void {
+function drawHeader(header: HTMLElement, game: Game): void {
   const list = element("dl");
   const figure = (name: string): HTMLElement => {
     const value = element("dd");
@@ -21,12 +22,12 @@ function drawHeader(header: HTMLElement, builder: Builder): void {
   };
   const [day, cash, reputation] = ["Day", "Cash", "Reputation"].map(figure);
   header.append(list);
-  builder.onChange(() => {
-    const { business } = builder;
-    day.textContent = String(business.day);
-    cash.textContent = money(business.cash);
-    cash.className = business.cash < 0 ? "bad" : "";
-    reputation.textContent = `${business.reputation.toFixed(1)} of 5 stars`;
+  game.onChange(() => {
+    const { cash: held, builder: { business } } = game;
+    write(day, String(business.day));
+    write(cash, money(held));
+    cash.className = held < 0 ? "bad" : "";
+    write(reputation, `${business.reputation.toFixed(1)} of 5 stars`);
   });
 }
 
@@ -59,7 +60,8 @@ function drawBuildPanel(body: HTMLElement, floor: HTMLElement, builder: Builder)
   );
 
   builder.onChange(() => {
-    const { business, held, moving } = builder;
+    const { business, held, moving, locked } = builder;
+    body.hidden = locked;
     for (const { type, button } of buttons) {
       button.disabled = !canAfford(business, type);
       button.setAttribute("aria-pressed", String(held?.type === type && !moving));
@@ -101,13 +103,13 @@ function drawTip(tip: HTMLElement, builder: Builder): void {
     const { notice } = builder;
     text.hidden = !notice;
     text.className = notice?.bad ? "no" : "";
-    const words = notice?.text ?? "";
-    if (text.textContent !== words) text.textContent = words;
+    write(text, notice?.text ?? "");
   });
 }
 
-export function drawPanels({ header, body, tip, pick, floor }: Places, builder: Builder): void {
-  drawHeader(header, builder);
+export function drawPanels({ header, body, tip, pick, floor }: Places, game: Game): void {
+  const { builder } = game;
+  drawHeader(header, game);
   drawBuildPanel(body, floor, builder);
   drawPicked(pick, floor, builder);
   drawTip(tip, builder);

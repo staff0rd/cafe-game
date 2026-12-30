@@ -24,6 +24,8 @@ export const MATERIALS = {
   leaf: matte(0x3f7d3c, 0.6, { side: DoubleSide }),
   leafLight: matte(0x6ba04a, 0.6, { side: DoubleSide }),
   coffee: matte(0x3a1d10, 0.4),
+  foam: matte(0xe9cfa6, 0.6),
+  tea: matte(0xb5641f, 0.3),
   yolk: matte(0xf2a31c, 0.4),
   bread: matte(0xb8763a, 0.85),
   crumb: matte(0xf0d6a0, 0.9),

@@ -1,5 +1,6 @@
 import { type Layout, type Piece, type PieceType, STARTING_LAYOUT } from "./layout";
 import { withPiece } from "./placement";
+import { type StaffMember, STARTING_STAFF } from "./staff";
 
 /** Everything the player owns and keeps from day to day. Changes make a new one. */
 export interface Business {
@@ -9,6 +10,7 @@ export interface Business {
   reputation: number;
   layout: Layout;
   nextPieceId: number;
+  staff: readonly StaffMember[];
 }
 
 export const SHOP: Record<PieceType, { name: string; cost: number; note: string }> = {
@@ -24,7 +26,7 @@ export const EXPANSION = { cost: 600, cols: 2, mostCols: 13 } as const;
 
 export function newBusiness(): Business {
   const nextPieceId = Math.max(...STARTING_LAYOUT.pieces.map(({ id }) => id)) + 1;
-  return { day: 1, cash: 700, reputation: 2.8, layout: STARTING_LAYOUT, nextPieceId };
+  return { day: 1, cash: 700, reputation: 2.8, layout: STARTING_LAYOUT, nextPieceId, staff: STARTING_STAFF };
 }
 
 export const canAfford = ({ cash }: Business, type: PieceType): boolean => cash >= SHOP[type].cost;

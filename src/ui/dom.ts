@@ -15,3 +15,8 @@ export function money(amount: number): string {
   const figure = Math.abs(amount).toLocaleString("en-AU", { minimumFractionDigits: digits, maximumFractionDigits: digits });
   return `${amount < 0 ? "−$" : "$"}${figure}`;
 }
+
+/** Changes an element's words only when they are different, so what is read out isn't repeated. */
+export function write(on: Element, words: string): void {
+  if (on.textContent !== words) on.textContent = words;
+}

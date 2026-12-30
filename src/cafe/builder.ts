@@ -24,6 +24,8 @@ export class Builder {
   tile: Tile = { c: 5, r: 4 };
   /** Whether the tile is being chosen from the keyboard, so it needs showing. */
   stepping = false;
+  /** Whether the cafe is open, so nothing can be changed. */
+  locked = false;
   private message?: Notice;
   private readonly watchers: (() => void)[] = [];
 
@@ -46,8 +48,23 @@ export class Builder {
     return this.held !== undefined && this.held.id !== this.business.nextPieceId;
   }
 
+  /** Puts everything down and stops the player changing the cafe. */
+  lock(): void {
+    this.letGo();
+    this.locked = true;
+    this.changed();
+  }
+
+  /** Lets the player change the cafe again, with what a day of trading left them. */
+  unlock(business: Business): void {
+    this.business = business;
+    this.locked = false;
+    this.changed();
+  }
+
   /** Takes a new piece from the shop, or puts it back if it was already in hand. */
   take(type: PieceType): void {
+    if (this.locked) return;
     const again = this.held?.type === type && !this.moving;
     this.letGo();
     if (!again && canAfford(this.business, type)) this.hold({ id: this.business.nextPieceId, type, ...this.tile, rot: 0 });
@@ -55,12 +72,14 @@ export class Builder {
   }
 
   aim(tile: Tile): void {
+    if (this.locked) return;
     if (!this.held || (this.held.c === tile.c && this.held.r === tile.r)) return;
     this.hold({ ...this.held, ...tile });
     this.changed();
   }
 
   step(across: number, down: number): void {
+    if (this.locked) return;
     const { cols, rows } = this.business.layout;
     const within = (at: number, count: number): number => Math.max(0, Math.min(count - 1, at));
     this.tile = { c: within(this.tile.c + across, cols), r: within(this.tile.r + down, rows) };
@@ -76,11 +95,13 @@ export class Builder {
 
   /** Puts the held piece down on the tile it is over, or chooses the piece on the current tile. */
   use(): void {
+    if (this.locked) return;
     if (this.held) this.put(this.held);
     else this.pick(this.pieceAt(this.tile)?.id);
   }
 
   pick(id: number | undefined): void {
+    if (this.locked) return;
     this.letGo();
     this.picked = this.business.layout.pieces.find((piece) => piece.id === id);
     if (this.picked) this.tile = { c: this.picked.c, r: this.picked.r };
@@ -88,6 +109,7 @@ export class Builder {
   }
 
   move(): void {
+    if (this.locked) return;
     const { picked } = this;
     if (!picked) return;
     this.letGo();
@@ -96,6 +118,7 @@ export class Builder {
   }
 
   turn(): void {
+    if (this.locked) return;
     if (this.held) {
       this.hold(turned(this.held));
     } else if (this.picked) {
@@ -111,6 +134,7 @@ export class Builder {
   }
 
   sell(): void {
+    if (this.locked) return;
     if (!this.picked) return;
     this.furnish(sellPiece(this.business, this.picked));
     this.letGo();
@@ -118,6 +142,7 @@ export class Builder {
   }
 
   expand(): void {
+    if (this.locked) return;
     if (!canExpand(this.business)) return;
     const { held } = this;
     const wasMoving = this.moving;
@@ -128,6 +153,7 @@ export class Builder {
   }
 
   cancel(): void {
+    if (this.locked) return;
     this.letGo();
     this.changed();
   }

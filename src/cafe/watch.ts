@@ -1,21 +1,16 @@
-import type { Flat } from "../three/avoidance";
+import { type Business, newBusiness } from "./business";
+import { type Day, isOver, openDay, stepDay } from "./day";
 import { createFloor } from "./floor";
-import { type CafeState, startCafe, stepCafe } from "./guests";
-import { STARTING_LAYOUT } from "./layout";
+import { STEP_SECONDS } from "./game";
 
-export const TICK = 1 / 60;
-export const floor = createFloor(STARTING_LAYOUT);
-const open = (seed: number): CafeState => startCafe(STARTING_LAYOUT, floor, seed);
-
-/** Runs the starting cafe for some seconds, showing every step. */
-export function watch(seed: number, seconds: number, look: (state: CafeState, before: CafeState) => void): CafeState {
-  let state = open(seed);
-  for (let tick = 0; tick < seconds / TICK; tick++) {
-    const next = stepCafe(state, TICK);
-    look(next, state);
-    state = next;
+/** Runs a whole day, showing every step. */
+export function watchDay(seed: number, changes: Partial<Business> = {}, look: (day: Day, before: Day) => void = () => {}): Day {
+  const business = { ...newBusiness(), ...changes };
+  let day = openDay(business, createFloor(business.layout), seed);
+  while (!isOver(day)) {
+    const next = stepDay(day, STEP_SECONDS);
+    look(next, day);
+    day = next;
   }
-  return state;
+  return day;
 }
-
-export const gap = (a: Flat, b: Flat): number => Math.hypot(a.x - b.x, a.z - b.z);

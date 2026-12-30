@@ -2,12 +2,15 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { Builder } from "../cafe/builder";
 import { newBusiness } from "../cafe/business";
+import { Game } from "../cafe/game";
 import { addControls } from "./controls";
 import { element, money } from "./dom";
 import { drawPanels } from "./panels";
+import { drawTrading } from "./trading";
 
 const SCALE = 10;
 let builder: Builder;
+let game: Game;
 let floor: HTMLElement;
 
 const button = (text: string): HTMLButtonElement =>
@@ -31,7 +34,12 @@ beforeEach(() => {
   floor = element("div", { tabIndex: 0 });
   document.body.append(header, floor, tip, pick, body);
   builder = new Builder(newBusiness());
-  drawPanels({ header, body, tip, pick, floor }, builder);
+  game = new Game(builder, () => 1);
+  const [trade, foot] = ["trade", "foot"].map((id) => element("div", { id }));
+  const dialog = element("dialog");
+  document.body.append(trade, foot, dialog);
+  drawPanels({ header, body, tip, pick, floor }, game);
+  drawTrading({ panel: trade, foot, dialog }, game);
   const tileAt = (x: number, y: number) => ({ c: Math.round(x / SCALE), r: Math.round(y / SCALE) });
   const pieceAt = (x: number, y: number) => {
     const { c, r } = tileAt(x, y);
@@ -109,6 +117,38 @@ describe("the Build panel", () => {
     expect(button("Coffee machine").disabled).toBe(true);
     expect(button("Table").disabled).toBe(false);
     expect(document.querySelector("#body")!.textContent).toContain("11 to 13 tiles wide");
+  });
+});
+
+describe("opening for the day", () => {
+  const hidden = (id: string): boolean => document.querySelector<HTMLElement>(`#${id}`)!.hidden === true;
+
+  it("swaps building for the day's figures and the speed controls", () => {
+    expect(document.querySelector("#foot")!.textContent).toContain("About 17 guests today. Wages and rent come to $85.");
+    button("Fiddle-leaf fig").click();
+    button("Open for the day").click();
+    expect([hidden("body"), hidden("trade")]).toEqual([true, false]);
+    expect(document.querySelector("#trade")!.textContent).toContain("8:00 am");
+    expect(document.activeElement).toBe(button("1×"));
+    click(1, 2);
+    press("Enter", floor);
+    expect(builder.business.layout.pieces).toHaveLength(14);
+    button("Pause").click();
+    expect(button("Pause").getAttribute("aria-pressed")).toBe("true");
+    expect(game.speed).toBe(0);
+  });
+
+  it("sums the day up, then goes back to building on the next day", { timeout: 60_000 }, () => {
+    button("Open for the day").click();
+    while (!game.summary) game.advance(1);
+    const dialog = document.querySelector("dialog")!;
+    expect(dialog.open).toBe(true);
+    for (const words of ["Day 1 is done", "Wages−$70", "Rent−$15", "Made today"]) expect(dialog.textContent).toContain(words);
+    button("Get ready for day 2").click();
+    expect(dialog.open).toBe(false);
+    expect([hidden("body"), hidden("trade")]).toEqual([false, true]);
+    expect(document.querySelector("#top")!.textContent).toContain(`Day2Cash${money(builder.business.cash)}`);
+    expect(document.activeElement).toBe(button("Open for the day"));
   });
 });
 

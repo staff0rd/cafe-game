@@ -14,6 +14,7 @@ import {
   Scene,
   ShadowMaterial,
   Vector2,
+  type Vector3,
   WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
@@ -28,7 +29,7 @@ import type { Layout } from "../cafe/layout";
 const BACKDROP = 0xdc9f7c;
 const FIELD_OF_VIEW = 28;
 const CANVAS_LABEL =
-  "Cafe floor. Arrow keys move over the tiles, Enter chooses a piece or places the one you are holding, R turns it, Escape cancels. Drag to look around and scroll to zoom.";
+  "Cafe floor. Arrow keys move over the tiles, Enter chooses a piece or places the one you are holding, R turns it, Escape cancels. While the cafe is open nothing can be moved. Drag to look around and scroll to zoom.";
 const SLOW_FRAME_SECONDS = 0.034;
 const SLOW_FRAMES = 45;
 
@@ -37,6 +38,8 @@ export interface Stage {
   canvas: HTMLCanvasElement;
   /** The line of sight through a point on the canvas, in its own pixels. */
   sight: (x: number, y: number) => Raycaster;
+  /** Where a point in the room shows on the canvas, in its own pixels. */
+  onCanvas: (point: Vector3) => { x: number; y: number };
   /** Points the sun and the camera at a room of this size. */
   frame: (room: Pick<Layout, "cols" | "rows">) => void;
   render: (seconds: number) => void;
@@ -150,6 +153,10 @@ export function createStage(container: HTMLElement): Stage {
     sight: (x, y) => {
       raycaster.setFromCamera(new Vector2((x / container.clientWidth) * 2 - 1, 1 - (y / container.clientHeight) * 2), camera);
       return raycaster;
+    },
+    onCanvas: (point) => {
+      const { x, y } = point.clone().project(camera);
+      return { x: ((x + 1) / 2) * container.clientWidth, y: ((1 - y) / 2) * container.clientHeight };
     },
     frame: (next) => {
       room = next;

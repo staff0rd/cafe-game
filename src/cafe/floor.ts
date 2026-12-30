@@ -41,6 +41,8 @@ export interface Floor {
   /** Where guests appear, and where they go out of sight. */
   arrival: Flat;
   exit: Flat;
+  /** Where people who don't come in walk on to. */
+  onward: Flat;
   open: (point: Flat) => boolean;
   /** Whether someone can walk straight from one point to another. */
   clear: (from: Flat, to: Flat) => boolean;
@@ -116,8 +118,9 @@ function obstacleFor(layout: Layout, piece: Piece): Obstacle {
   }
 }
 
-const feetPath = (seat: Seat): Flat[] => VISIT_PATH.map((spot) => seatPoint(seat, spot));
-const sittingAt = (seat: Seat): Flat => seatPoint(seat, { out: FEET_AT, across: 0 });
+/** Everywhere someone's feet go while they use a seat. */
+export const feetPath = (seat: Seat): Flat[] => VISIT_PATH.map((spot) => seatPoint(seat, spot));
+export const sittingAt = (seat: Seat): Flat => seatPoint(seat, { out: FEET_AT, across: 0 });
 
 /** Where a chair stands at the table it is drawn up to, or undefined when it touches none. */
 export function drawnUp(layout: Pick<Layout, "pieces">, chair: Piece): Pick<Seat, "id" | "centre" | "side"> | undefined {
@@ -162,17 +165,30 @@ export function createFloor(layout: Layout): Floor {
 
   const arrival = { x: PATH_X - 0.12, z: front };
   const exit = { x: 0.4, z: front };
+  const onward = { x: areas[3].x1, z: front };
 
-  /** Places known to be joined to the door, so each search has only to get to the nearest. */
-  const joined: Flat[] = [arrival];
-  /** Searches from the far end, which soon gives up on a corner that is closed off. */
-  const reachable = (point: Flat): boolean => {
-    const nearest = joined.reduce((best, other) => (distance(other, point) < distance(best, point) ? other : best));
-    if (!route(point, nearest)) return false;
-    joined.push(point);
-    return true;
+  /** Searches from the far end, which soon gives up on a corner that is closed off, and only as far as somewhere already joined to the door. */
+  const joining = (avoid: readonly Flat[]): ((point: Flat) => boolean) => {
+    const joined: Flat[] = [arrival];
+    return (point) => {
+      const nearest = joined.reduce((best, other) => (distance(other, point) < distance(best, point) ? other : best));
+      if (!route(point, nearest, avoid)) return false;
+      joined.push(point);
+      return true;
+    };
   };
 
+  const benchReachable = joining([]);
+  const stations = layout.pieces.flatMap((piece): Station[] => {
+    if (piece.type !== "coffee" && piece.type !== "kitchen") return [];
+    const front = tileInFront(piece);
+    const at = { x: front.c, z: front.r };
+    return isInside(layout, front) && open(at) && benchReachable(at) ? [{ id: piece.id, at }] : [];
+  });
+
+  // Whoever works at a bench stands there all day, so nobody can go through them to a seat.
+  const workers = stations.map(({ at }) => at);
+  const seatReachable = joining(workers);
   const seats: Seat[] = [];
   for (const chair of layout.pieces) {
     const base = drawnUp(layout, chair);
@@ -188,17 +204,11 @@ export function createFloor(layout: Layout): Floor {
           const [mine, theirs] = [sittingAt(option), sittingAt(other)];
           return path.every((point) => distance(point, theirs) > BODY_WIDTH) && feetPath(other).every((point) => distance(point, mine) > BODY_WIDTH);
         });
-        return roomToMove && pastOthers;
+        const pastWorkers = path.every((point) => workers.every((worker) => distance(point, worker) > BODY_WIDTH));
+        return roomToMove && pastOthers && pastWorkers;
       });
-    if (seat && reachable(approachOf(seat))) seats.push(seat);
+    if (seat && seatReachable(approachOf(seat))) seats.push(seat);
   }
-
-  const stations = layout.pieces.flatMap((piece): Station[] => {
-    if (piece.type !== "coffee" && piece.type !== "kitchen") return [];
-    const front = tileInFront(piece);
-    const at = { x: front.c, z: front.r };
-    return isInside(layout, front) && open(at) && reachable(at) ? [{ id: piece.id, at }] : [];
-  });
 
   const crowded = new Set<string>();
   for (const a of seats) {
@@ -209,7 +219,7 @@ export function createFloor(layout: Layout): Floor {
     }
   }
 
-  return { seats, stations, arrival, exit, open: (point) => open(point), clear, route, tight: (a, b) => crowded.has(`${a.id}:${b.id}`) };
+  return { seats, stations, arrival, exit, onward, open: (point) => open(point), clear, route, tight: (a, b) => crowded.has(`${a.id}:${b.id}`) };
 }
 
 function distanceToLine(point: Flat, from: Flat, to: Flat): number {

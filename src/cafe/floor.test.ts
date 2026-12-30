@@ -70,6 +70,14 @@ describe("createFloor", () => {
     expect(seat.round).toBe(-1);
   });
 
+  it("does not count on getting to a seat through whoever is working at a bench", () => {
+    const wall = [0, 2, 3, 4, 5, 6].map((r): [PieceType, number, number] => ["plant", 4, r]);
+    const seats = (...more: Parameters<typeof furnish>) => createFloor(furnish(...wall, ["table", 7, 3], ["chair", 7, 4], ...more)).seats;
+    expect(seats()).toHaveLength(1);
+    expect(seats(["coffee", 3, 1, 1])).toEqual([]);
+    expect(createFloor(furnish(["coffee", 3, 0], ["table", 3, 3], ["chair", 3, 2])).seats).toEqual([]);
+  });
+
   it("offers a place to work only at benches with their front free", () => {
     const stations = (...pieces: Parameters<typeof furnish>) => createFloor(furnish(...pieces)).stations;
     expect(stations(["coffee", 4, 0])).toEqual([{ id: 1, at: { x: 4, z: 1 } }]);

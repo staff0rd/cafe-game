@@ -11,12 +11,18 @@
     <header id="top"><h1>The Corner Table</h1></header>
     <main>
       <section id="stage" aria-label="Your cafe">
+        <div id="labels" aria-hidden="true"></div>
         <div id="tip" role="status"></div>
         <div id="pick" role="group" aria-label="Chosen piece" hidden></div>
         <div id="load" role="status"><p>Getting the cafe ready…</p></div>
       </section>
-      <aside aria-label="Manage"><div id="body"></div></aside>
+      <aside aria-label="Manage">
+        <div id="body" class="panel"></div>
+        <div id="trade" class="panel" hidden></div>
+        <div id="foot"></div>
+      </aside>
     </main>
+    <dialog id="summary" aria-labelledby="summary-title"></dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
