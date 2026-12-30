@@ -1,6 +1,6 @@
 import { BODY_WIDTH, type Flat } from "../three/avoidance";
 import { approachOf, CHAIR, CHAIR_REACH, FEET_AT, type Seat, seatPoint, TABLE_RADIUS, VISIT_PATH } from "../three/seating";
-import { DOOR, DOORWAY_HALF, type Layout, PAVING, pavingSlabs, type Piece, tableBeside, WALL_THICKNESS } from "./layout";
+import { DOOR, DOORWAY_HALF, isInside, type Layout, PAVING, pavingSlabs, type Piece, tableBeside, tileInFront, WALL_THICKNESS } from "./layout";
 import { findRoute } from "./route";
 
 const BODY_RADIUS = BODY_WIDTH / 2;
@@ -26,10 +26,18 @@ interface Obstacle {
   shape: Shape;
 }
 
+interface Station {
+  /** The bench's piece id. */
+  id: number;
+  at: Flat;
+}
+
 /** The parts of a layout that people move about in. Every point is for the middle of a person. */
 export interface Floor {
   /** Chairs someone can walk to and sit on. */
   seats: readonly Seat[];
+  /** Where someone stands to work at each bench they can get to. */
+  stations: readonly Station[];
   /** Where guests appear, and where they go out of sight. */
   arrival: Flat;
   exit: Flat;
@@ -111,6 +119,12 @@ function obstacleFor(layout: Layout, piece: Piece): Obstacle {
 const feetPath = (seat: Seat): Flat[] => VISIT_PATH.map((spot) => seatPoint(seat, spot));
 const sittingAt = (seat: Seat): Flat => seatPoint(seat, { out: FEET_AT, across: 0 });
 
+/** Where a chair stands at the table it is drawn up to, or undefined when it touches none. */
+export function drawnUp(layout: Pick<Layout, "pieces">, chair: Piece): Pick<Seat, "id" | "centre" | "side"> | undefined {
+  const table = chair.type === "chair" ? tableBeside(layout, chair) : undefined;
+  return table && { id: chair.id, centre: { x: table.c, z: table.r }, side: { x: chair.c - table.c, z: chair.r - table.r } };
+}
+
 export function createFloor(layout: Layout): Floor {
   const areas = walkways(layout);
   const obstacles = layout.pieces.map((piece) => obstacleFor(layout, piece));
@@ -149,25 +163,42 @@ export function createFloor(layout: Layout): Floor {
   const arrival = { x: PATH_X - 0.12, z: front };
   const exit = { x: 0.4, z: front };
 
+  /** Places known to be joined to the door, so each search has only to get to the nearest. */
+  const joined: Flat[] = [arrival];
+  /** Searches from the far end, which soon gives up on a corner that is closed off. */
+  const reachable = (point: Flat): boolean => {
+    const nearest = joined.reduce((best, other) => (distance(other, point) < distance(best, point) ? other : best));
+    if (!route(point, nearest)) return false;
+    joined.push(point);
+    return true;
+  };
+
   const seats: Seat[] = [];
   for (const chair of layout.pieces) {
-    const table = chair.type === "chair" ? tableBeside(layout, chair) : undefined;
-    if (!table) continue;
-    const base = { id: chair.id, centre: { x: table.c, z: table.r }, side: { x: chair.c - table.c, z: chair.r - table.r } };
+    const base = drawnUp(layout, chair);
+    if (!base) continue;
+    const table = tableBeside(layout, chair);
     const seat = ([1, -1] as const)
       .map((round): Seat => ({ ...base, round }))
       .find((option) => {
         const path = feetPath(option);
         // The path was shaped to clear the other chairs at the same table.
-        const roomToMove = path.every((point) => open(point, table.id) && !outdoors({ rows }, point));
+        const roomToMove = path.every((point) => open(point, table?.id) && !outdoors({ rows }, point));
         const pastOthers = seats.every((other) => {
           const [mine, theirs] = [sittingAt(option), sittingAt(other)];
           return path.every((point) => distance(point, theirs) > BODY_WIDTH) && feetPath(other).every((point) => distance(point, mine) > BODY_WIDTH);
         });
         return roomToMove && pastOthers;
       });
-    if (seat && route(arrival, approachOf(seat))) seats.push(seat);
+    if (seat && reachable(approachOf(seat))) seats.push(seat);
   }
+
+  const stations = layout.pieces.flatMap((piece): Station[] => {
+    if (piece.type !== "coffee" && piece.type !== "kitchen") return [];
+    const front = tileInFront(piece);
+    const at = { x: front.c, z: front.r };
+    return isInside(layout, front) && open(at) && reachable(at) ? [{ id: piece.id, at }] : [];
+  });
 
   const crowded = new Set<string>();
   for (const a of seats) {
@@ -178,7 +209,7 @@ export function createFloor(layout: Layout): Floor {
     }
   }
 
-  return { seats, arrival, exit, open: (point) => open(point), clear, route, tight: (a, b) => crowded.has(`${a.id}:${b.id}`) };
+  return { seats, stations, arrival, exit, open: (point) => open(point), clear, route, tight: (a, b) => crowded.has(`${a.id}:${b.id}`) };
 }
 
 function distanceToLine(point: Flat, from: Flat, to: Flat): number {

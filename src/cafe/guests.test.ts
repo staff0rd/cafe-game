@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { blendGuest, type Guest } from "./guests";
-import { gap, watch } from "./watch";
+import { createFloor } from "./floor";
+import { furnish } from "./furnish";
+import { blendGuest, type Guest, refurnish, seatOf, stepCafe } from "./guests";
+import { gap, TICK, watch } from "./watch";
 
 describe("a day of visits", () => {
   it("takes every guest in, down onto a chair, up again and out", () => {
@@ -33,6 +35,25 @@ describe("a day of visits", () => {
         if (from.chair !== undefined && to.chair !== undefined) expect(Math.abs(from.chair - to.chair)).toBeLessThan(0.05);
       }
     });
+  });
+});
+
+describe("refurnish", () => {
+  it("starts again with new guests who use only the seats there now", () => {
+    const before = watch(2, 60, () => {});
+    expect(before.guests.length).toBeGreaterThan(0);
+    const layout = furnish(["table", 6, 3], ["chair", 6, 4], ["kitchen", 3, 5]);
+    let state = refurnish(before, layout, createFloor(layout));
+    expect(state.guests).toEqual([]);
+    const used = new Set<number>();
+    for (let tick = 0; tick < 60 / TICK; tick++) {
+      state = stepCafe(state, TICK);
+      for (const guest of state.guests) {
+        expect(guest.id).toBeGreaterThanOrEqual(before.nextId);
+        if (guest.activity.kind === "seated") used.add(seatOf(guest)!.id);
+      }
+    }
+    expect([...used]).toEqual([2]);
   });
 });
 

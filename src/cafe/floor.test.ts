@@ -1,13 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { approachOf } from "../three/seating";
 import { createFloor, outdoors } from "./floor";
-import { type Layout, type Piece, type PieceType, STARTING_LAYOUT } from "./layout";
-
-const furnish = (...pieces: [PieceType, number, number][]): Layout => ({
-  cols: 9,
-  rows: 7,
-  pieces: pieces.map(([type, c, r], index): Piece => ({ id: index + 1, type, c, r, rot: 0 })),
-});
+import { furnish } from "./furnish";
+import { type PieceType, STARTING_LAYOUT } from "./layout";
 
 describe("the starting layout", () => {
   const floor = createFloor(STARTING_LAYOUT);
@@ -73,5 +68,13 @@ describe("createFloor", () => {
   it("walks round a chair on whichever side has room", () => {
     const [seat] = createFloor(furnish(["table", 4, 6], ["chair", 3, 6])).seats;
     expect(seat.round).toBe(-1);
+  });
+
+  it("offers a place to work only at benches with their front free", () => {
+    const stations = (...pieces: Parameters<typeof furnish>) => createFloor(furnish(...pieces)).stations;
+    expect(stations(["coffee", 4, 0])).toEqual([{ id: 1, at: { x: 4, z: 1 } }]);
+    expect(stations(["coffee", 4, 3, 1])).toEqual([{ id: 1, at: { x: 5, z: 3 } }]);
+    expect(stations(["coffee", 4, 0, 2])).toEqual([]);
+    expect(stations(["kitchen", 4, 0], ["plant", 4, 1])).toEqual([]);
   });
 });

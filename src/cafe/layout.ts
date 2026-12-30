@@ -35,6 +35,15 @@ const TURNS = [
   { c: -1, r: 0 },
 ] as const;
 
+/** The tile someone stands on to use a piece from the front. */
+export function tileInFront({ c, r, rot }: Piece): { c: number; r: number } {
+  return { c: c + TURNS[rot].c, r: r + TURNS[rot].r };
+}
+
+export function isInside({ cols, rows }: Pick<Layout, "cols" | "rows">, { c, r }: Pick<Piece, "c" | "r">): boolean {
+  return c >= 0 && r >= 0 && c < cols && r < rows;
+}
+
 /** The table a chair is drawn up to: the one it faces, or else the first it touches. */
 export function tableBeside({ pieces }: Pick<Layout, "pieces">, chair: Piece): Piece | undefined {
   for (let turn = 0; turn < TURNS.length; turn++) {

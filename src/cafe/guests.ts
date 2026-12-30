@@ -94,6 +94,11 @@ export function startCafe(layout: Layout, floor: Floor, seed: number): CafeState
   return { layout, floor, guests: [], random: seed, nextId: 1, untilArrival: FIRST_ARRIVAL };
 }
 
+/** Carries on in a cafe whose furniture has changed. Everyone inside has gone, as their seats and ways round may have too. */
+export function refurnish({ random, nextId }: CafeState, layout: Layout, floor: Floor): CafeState {
+  return { ...startCafe(layout, floor, random), nextId };
+}
+
 function turnToward(current: number, target: number, maxStep: number): number {
   const delta = Math.atan2(Math.sin(target - current), Math.cos(target - current));
   return Math.abs(delta) <= maxStep ? target : current + Math.sign(delta) * maxStep;
