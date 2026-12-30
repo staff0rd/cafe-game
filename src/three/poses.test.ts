@@ -10,7 +10,7 @@ const factory = new CharacterFactory(1, 0.06);
 
 function walker(library: PoseLibrary, body = slim) {
   const rig = factory.dress({ spec: body, tint: 0xffffff }, []);
-  const show = library.adopt(rig);
+  const { show } = library.adopt(rig);
   return { show, mesh: rig.root.children.find((child) => child instanceof SkinnedMesh)! };
 }
 

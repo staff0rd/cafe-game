@@ -1,27 +1,23 @@
-import { MathUtils, Vector3 } from "three";
-import { type BodyShape, bodyShape, BONES, type BoneName, DEFAULT_BODY_PARAMS, type Rig, SIDES } from "./rig";
-
-/** Degrees: swing forward/back, lean to the character's right, turn to its left. */
-type Turn = readonly [swing: number, lean: number, turn: number];
-
-export type Pose = Partial<Record<BoneName, Turn>> & {
-  lift?: number;
-  /** Keeps the feet where they stand and moves the hips instead. */
-  planted?: boolean;
-  /** Keeps the hips where they are on a chair, whatever the feet do. */
-  onChair?: boolean;
-};
-
-export interface Clip {
-  name: string;
-  fps: number;
-  poses: Pose[];
-  /** Plays from the first pose to the last and holds, instead of looping. */
-  once?: boolean;
-}
-
-const REST: Turn = [0, 0, 0];
-const ARM_HANG = 20;
+import { MathUtils } from "three";
+import {
+  ARM_HANG,
+  blendPose,
+  ease,
+  flatFootedLeg,
+  HANGING,
+  LEG_LENGTH,
+  ON_CHAIR_BACK,
+  ON_CHAIR_SEAT,
+  ON_TABLE,
+  onChair,
+  type Pose,
+  SEATED_LEAN,
+  SEATED_THIGH,
+  steps,
+  upperBody,
+} from "./pose";
+import { type BodyShape, SIDES } from "./rig";
+import { type Clip, serviceClips } from "./service";
 
 const WALK_THIGH = [26, 20, 5, -10, -22, -8, 24, 33];
 const WALK_KNEE = [4, 14, 5, 3, 14, 50, 64, 28];
@@ -67,42 +63,8 @@ function idlePose(phase: number): Pose {
   return pose;
 }
 
-/** Degrees: upper arm swing and lean, then forearm swing and turn inwards. */
-type Arms = readonly [upperSwing: number, upperLean: number, foreSwing: number, foreTurn: number];
-
-const HANGING: Arms = [2, ARM_HANG, 12, 0];
-/** Hands on top of a chair back a short reach in front. */
-const ON_CHAIR_BACK: Arms = [13, 33, 69, -35];
-/** Hands holding the sides of the seat underneath. */
-const ON_CHAIR_SEAT: Arms = [-6, ARM_HANG, 9, -6];
-const ON_TABLE: Arms = [34, ARM_HANG, 62, -38];
-
-const { hip: HIP, knee: KNEE, ankle: ANKLE } = bodyShape(DEFAULT_BODY_PARAMS);
-const LEG_LENGTH = HIP[1] - ANKLE[1];
-
 const HAUL_LEAN = -9;
-const SEATED_THIGH = 88;
-const SEATED_LEAN = 2;
 const SEATED_FRAMES = 8;
-
-const ease = (t: number): number => t * t * (3 - 2 * t);
-const steps = (count: number): number[] => Array.from({ length: count + 1 }, (_, index) => index / count);
-
-function upperBody(lean: number, from: Arms, to: Arms = from, t = 0): Pose {
-  const pose: Pose = { spine: [lean, 0, 0], chest: [lean * 0.6, 0, 0], head: [-lean, 0, 0] };
-  const [upperSwing, upperLean, foreSwing, foreTurn] = from.map((angle, index) => MathUtils.lerp(angle, to[index], t));
-  for (const side of SIDES) {
-    pose[side.upperArm] = [upperSwing, upperLean * side.sign, 0];
-    pose[side.forearm] = [foreSwing, 6 * side.sign, foreTurn * side.sign];
-  }
-  return pose;
-}
-
-function flatFootedLeg(pose: Pose, side: (typeof SIDES)[number], thigh: number, shin: number): void {
-  pose[side.thigh] = [thigh, 0, 0];
-  pose[side.shin] = [shin, 0, 0];
-  pose[side.foot] = [-thigh - shin, 0, 0];
-}
 
 /** How far the two backward steps of the "haul" clip go. */
 export const HAUL_DISTANCE = 0.66;
@@ -132,30 +94,6 @@ const SIT_KEYS: readonly (readonly [thigh: number, shin: number, lean: number, a
 
 function sitPose([thigh, shin, lean, arms]: (typeof SIT_KEYS)[number]): Pose {
   const pose: Pose = { ...upperBody(lean, HANGING, ON_CHAIR_SEAT, arms), planted: true };
-  for (const side of SIDES) flatFootedLeg(pose, side, thigh, shin);
-  return pose;
-}
-
-const THIGH: Bend = { length: Math.hypot(HIP[1] - KNEE[1], KNEE[2] - HIP[2]), rest: Math.atan2(KNEE[2] - HIP[2], HIP[1] - KNEE[1]) };
-const SHIN: Bend = { length: Math.hypot(KNEE[1] - ANKLE[1], ANKLE[2] - KNEE[2]), rest: Math.atan2(ANKLE[2] - KNEE[2], KNEE[1] - ANKLE[1]) };
-
-/** A leg bone's length and the angle it leans forward at rest. */
-interface Bend {
-  length: number;
-  rest: number;
-}
-
-/** Bends both legs to put the feet this far in front of, and above, where they rest when seated. */
-function onChair(upper: Pose, reach = 0, height = 0): Pose {
-  const resting = THIGH.rest + MathUtils.degToRad(SEATED_THIGH);
-  const forward = THIGH.length * Math.sin(resting) + SHIN.length * Math.sin(SHIN.rest) + reach;
-  const down = THIGH.length * Math.cos(resting) + SHIN.length * Math.cos(SHIN.rest) - height;
-  const distance = Math.hypot(forward, down);
-  const towards = Math.atan2(forward, down);
-  const corner = (near: number, far: number): number => Math.acos((near ** 2 + distance ** 2 - far ** 2) / (2 * near * distance));
-  const thigh = MathUtils.radToDeg(towards + corner(THIGH.length, SHIN.length) - THIGH.rest);
-  const shin = MathUtils.radToDeg(towards - corner(SHIN.length, THIGH.length) - SHIN.rest) - thigh;
-  const pose: Pose = { ...upper, onChair: true };
   for (const side of SIDES) flatFootedLeg(pose, side, thigh, shin);
   return pose;
 }
@@ -200,13 +138,17 @@ function seatedPose(phase: number): Pose {
   };
 }
 
+const IDLE: Clip = {
+  name: "idle",
+  fps: 3,
+  poses: Array.from({ length: IDLE_FRAMES }, (_, frame) => idlePose((frame / IDLE_FRAMES) * 2 * Math.PI)),
+};
+const WALK: Clip = { name: "walk", fps: 8, poses: Array.from({ length: WALK_FRAMES }, (_, frame) => walkPose(frame)) };
+
 const CLIPS: readonly Clip[] = [
-  {
-    name: "idle",
-    fps: 3,
-    poses: Array.from({ length: IDLE_FRAMES }, (_, frame) => idlePose((frame / IDLE_FRAMES) * 2 * Math.PI)),
-  },
-  { name: "walk", fps: 8, poses: Array.from({ length: WALK_FRAMES }, (_, frame) => walkPose(frame)) },
+  IDLE,
+  WALK,
+  ...serviceClips(IDLE, WALK, seatedPose(0)),
   { name: "reach", fps: 12, once: true, poses: steps(4).map((t) => upperBody(HAUL_LEAN * ease(t), HANGING, ON_CHAIR_BACK, ease(t))) },
   { name: "haul", fps: 9, once: true, poses: HAUL_STEPS[0].map((_, frame) => haulPose(frame)) },
   { name: "sit", fps: 5, once: true, poses: SIT_KEYS.map(sitPose) },
@@ -245,67 +187,6 @@ export function clipPose({ poses, once }: Clip, cycle: number): Pose {
   if (!once) return blendPose(poses, cycle);
   const last = poses.length - 1;
   return blendPose(poses, (Math.min(1, Math.max(0, cycle)) * last) / poses.length);
-}
-
-export function blendPose(poses: readonly Pose[], cycle: number): Pose {
-  const at = (((cycle % 1) + 1) % 1) * poses.length;
-  const index = Math.floor(at);
-  const t = at - index;
-  const from = poses[index % poses.length];
-  const to = poses[(index + 1) % poses.length];
-  const pose: Pose = { lift: MathUtils.lerp(from.lift ?? 0, to.lift ?? 0, t) };
-  if (from.planted) pose.planted = true;
-  if (from.onChair) pose.onChair = true;
-  for (const name of BONES) {
-    const a = from[name];
-    const b = to[name];
-    if (!a && !b) continue;
-    const [start, end] = [a ?? REST, b ?? REST];
-    pose[name] = [MathUtils.lerp(start[0], end[0], t), MathUtils.lerp(start[1], end[1], t), MathUtils.lerp(start[2], end[2], t)];
-  }
-  return pose;
-}
-
-const contact = new Vector3();
-
-function toRoot({ bones }: Rig, { foot, shin, thigh }: (typeof SIDES)[number], point: Vector3): Vector3 {
-  for (const name of [foot, shin, thigh, "hips"] as const) point.applyEuler(bones[name].rotation).add(bones[name].position);
-  return point;
-}
-
-function lowestFootContact(rig: Rig): number {
-  const { shape } = rig;
-  let lowest = Infinity;
-  for (const side of SIDES) {
-    for (const point of [shape.heel, shape.toe]) {
-      contact.set((point[0] - shape.ankle[0]) * side.sign, point[1] - shape.ankle[1], point[2] - shape.ankle[2]);
-      lowest = Math.min(lowest, toRoot(rig, side, contact).y);
-    }
-  }
-  return lowest;
-}
-
-function footDrift(rig: Rig): number {
-  const ankles = SIDES.map((side) => toRoot(rig, side, contact.set(0, 0, 0)).z);
-  return (ankles[0] + ankles[1]) / 2 - rig.shape.ankle[2];
-}
-
-const SEATED_LEGS = onChair({});
-
-function turnBones(rig: Rig, pose: Pose): void {
-  for (const name of BONES) {
-    const [swing, lean, turn] = pose[name] ?? REST;
-    rig.bones[name].rotation.set(MathUtils.degToRad(-swing), MathUtils.degToRad(turn), MathUtils.degToRad(-lean));
-  }
-}
-
-export function applyPose(rig: Rig, pose: Pose): void {
-  for (const name of BONES) rig.bones[name].position.set(...rig.rest[name]);
-  turnBones(rig, pose.onChair ? { ...pose, ...SEATED_LEGS } : pose);
-  rig.bones.spine.position.y += pose.lift ?? 0;
-  rig.bones.hips.position.y -= lowestFootContact(rig);
-  if (pose.planted || pose.onChair) rig.bones.hips.position.z -= footDrift(rig);
-  if (pose.onChair) turnBones(rig, pose);
 }
 
 export function strideLength(shape: BodyShape): number {

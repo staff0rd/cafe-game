@@ -46,7 +46,7 @@ export interface Guest extends Walker {
 }
 
 interface Job {
-  readonly kind: "making" | "taking" | "fetching" | "serving";
+  readonly kind: "making" | "taking" | "fetching" | "serving" | "lettingGo";
   /** The guest whose order it is. */
   readonly guest: number;
   /** Seconds spent on it since getting to where it is done. */

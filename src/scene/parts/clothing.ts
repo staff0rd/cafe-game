@@ -36,7 +36,7 @@ function shirtField(anatomy: Anatomy, { sleeve, hem, thickness }: ShirtParams, p
 }
 
 function buildShirt({ anatomy }: BuildContext, params: ShirtParams): Sculpt {
-  const { shape, downForearm, followBody } = anatomy;
+  const { shape, arm, downForearm, followBody } = anatomy;
   const shirt = shirtField(anatomy, params, 0);
   const raised = shirtField(anatomy, params, TRIM);
   const pieces: Piece[] = [{ shade: "base", field: shirt, weigh: followBody }];
@@ -46,7 +46,9 @@ function buildShirt({ anatomy }: BuildContext, params: ShirtParams): Sculpt {
   if (params.sleeve !== "none") {
     const end = SLEEVE_END[params.sleeve];
     const width = params.cuffs ? 0.05 : 0.025;
-    trim((x, y, z) => Math.max(raised(x, y, z), end - width - downForearm(x, y, z), 0.12 - Math.abs(x)));
+    // Only round the arm: further down, the sides of the body are as far past the elbow.
+    const reach = params.thickness + TRIM + 0.02;
+    trim((x, y, z) => Math.max(raised(x, y, z), end - width - downForearm(x, y, z), 0.12 - Math.abs(x), arm(x, y, z) - reach));
   }
   const collarY = params.sleeve === "none" ? 1.272 : 1.292;
   const collarRadius = params.sleeve === "none" ? 0.086 : 0.074;

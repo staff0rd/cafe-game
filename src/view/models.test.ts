@@ -1,9 +1,9 @@
-import { Box3, Vector3 } from "three";
+import { Box3, Mesh, Vector3 } from "three";
 import { describe, expect, it } from "vitest";
 import { type PieceType, STARTING_LAYOUT } from "../cafe/layout";
 import { TABLE_RADIUS } from "../three/seating";
 import { DISH_IDS } from "../cafe/menu";
-import { foodModel } from "./food";
+import { Serving } from "./food";
 import { pieceModel } from "./furniture";
 import { buildRoom } from "./room";
 
@@ -21,11 +21,26 @@ describe("pieceModel", () => {
   });
 });
 
-describe("foodModel", () => {
+describe("Serving", () => {
   it.each(DISH_IDS)("serves %s on a surface, small enough for its place at the table", (dish) => {
-    const { min, max } = new Box3().setFromObject(foodModel(dish), true);
+    const { min, max } = new Box3().setFromObject(new Serving(dish).model, true);
     expect(min.y).toBeCloseTo(0, 1);
     for (const edge of [-min.x, -min.z, max.x, max.z]) expect(edge).toBeLessThan(0.2);
+  });
+
+  it.each(DISH_IDS)("leaves only an empty plate, pot or mug of %s", (dish) => {
+    const serving = new Serving(dish);
+    const seen = (): number => {
+      let count = 0;
+      serving.model.traverseVisible((object) => (count += object instanceof Mesh ? 1 : 0));
+      return count;
+    };
+    const full = seen();
+    serving.leave(1);
+    expect(seen()).toBe(full);
+    serving.leave(0);
+    expect(seen()).toBeLessThan(full);
+    expect(seen()).toBeGreaterThan(0);
   });
 });
 

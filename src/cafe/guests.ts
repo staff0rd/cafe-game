@@ -4,6 +4,7 @@ import { outdoors } from "./floor";
 import { DOOR, type Layout } from "./layout";
 import { dishesToOffer, viewOfPrice } from "./menu";
 import { finished, type Guest, journeyTo, othersNear, seatOf, type Shift } from "./shift";
+import { EATING_SECONDS, mealPose } from "./routine";
 import { apart, setOff, stand, STILL, TURN_SPEED, turnToward, walkOn, yawTowards } from "./walking";
 
 const WALK_SPEED = 1.3;
@@ -17,7 +18,8 @@ const LEAVING_REACH = 3;
 const ARRIVAL_GAP = 1.2;
 
 const CHOOSING_SECONDS = 2;
-const EATING_SECONDS = 12;
+/** How much faster than they breathe guests turn to face the food that has come. */
+const TURN_TO_FOOD = 6;
 /** How long guests will wait for a seat, and for their order once they have chosen. */
 const QUEUE_SECONDS = 25;
 const ORDER_SECONDS = 60;
@@ -95,7 +97,7 @@ function dine(guest: Guest, activity: Doing<"seated">, shift: Shift): Guest {
   }
   if (order.stage === "eating") {
     const eaten = activity.eaten + seconds;
-    if (eaten < EATING_SECONDS) return { ...guest, activity: { ...activity, eaten } };
+    if (eaten < EATING_SECONDS) return { ...guest, pose: mealPose(order.dish, eaten), activity: { ...activity, eaten } };
     sales.push({ guest: guest.id, dish: order.dish, price: menu[order.dish].price, patience: guest.patience });
     return finished(guest, shift);
   }
@@ -108,6 +110,15 @@ function dine(guest: Guest, activity: Doing<"seated">, shift: Shift): Guest {
 function sit(guest: Guest, activity: Doing<"sittingDown" | "seated" | "gettingUp">, index: number, shift: Shift): Guest {
   const { seconds } = shift;
   const { seat } = activity;
+  if (activity.kind === "seated" && guest.order?.stage === "eating") {
+    // Meals start and end part-way between breaths, so the pose joins up with the "seated" clip.
+    const facing = (Math.floor(activity.elapsed / SEATED_SECONDS) + 1) * SEATED_SECONDS - seconds / 2;
+    const elapsed = Math.min(facing, activity.elapsed + TURN_TO_FOOD * seconds);
+    const turned = { ...activity, elapsed };
+    if (elapsed === facing) return dine({ ...guest, activity: turned }, turned, shift);
+    const { clip, cycle } = seated(elapsed);
+    return { ...guest, pose: { clip, cycle }, activity: turned };
+  }
   const elapsed = activity.elapsed + seconds;
   if (activity.kind === "seated") {
     const breath = Math.floor(elapsed / SEATED_SECONDS) > Math.floor(activity.elapsed / SEATED_SECONDS);

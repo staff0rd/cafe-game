@@ -25,13 +25,13 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import type { Layout } from "../cafe/layout";
+import { Pace } from "./pace";
 
 const BACKDROP = 0xdc9f7c;
 const FIELD_OF_VIEW = 28;
 const CANVAS_LABEL =
   "Cafe floor. Arrow keys move over the tiles, Enter chooses a piece or places the one you are holding, R turns it, Escape cancels. While the cafe is open nothing can be moved. Drag to look around and scroll to zoom.";
-const SLOW_FRAME_SECONDS = 0.034;
-const SLOW_FRAMES = 45;
+const SOFTER_SHADOWS = 2048;
 
 export interface Stage {
   scene: Scene;
@@ -97,7 +97,6 @@ export function createStage(container: HTMLElement): Stage {
   composer.addPass(new OutputPass());
 
   let ratio = Math.min(2, window.devicePixelRatio);
-  let slowFrames = 0;
   let room: Pick<Layout, "cols" | "rows"> | undefined;
 
   const placeCamera = ({ cols, rows }: Pick<Layout, "cols" | "rows">): void => {
@@ -120,7 +119,7 @@ export function createStage(container: HTMLElement): Stage {
     sun.shadow.camera.updateProjectionMatrix();
   };
 
-  const resize = (): void => {
+  const setSize = (): void => {
     const [width, height] = [Math.max(1, container.clientWidth), Math.max(1, container.clientHeight)];
     renderer.setPixelRatio(ratio);
     renderer.setSize(width, height);
@@ -128,23 +127,27 @@ export function createStage(container: HTMLElement): Stage {
     composer.setSize(width, height);
     camera.aspect = width / height;
     camera.updateProjectionMatrix();
+  };
+  const resize = (): void => {
+    setSize();
     if (room) placeCamera(room);
   };
   new ResizeObserver(resize).observe(container);
   resize();
 
-  /** Gives up sharpness, then contact shading, on a computer that can't keep up. */
-  const keepPace = (seconds: number): void => {
-    slowFrames = seconds > SLOW_FRAME_SECONDS ? slowFrames + 1 : Math.max(0, slowFrames - 1);
-    if (slowFrames < SLOW_FRAMES) return;
-    slowFrames = 0;
-    if (ratio > 1) {
-      ratio = 1;
-      resize();
-    } else {
-      contactShading.enabled = false;
-    }
+  const sharpen = (most: number) => (): void => {
+    ratio = Math.min(ratio, most);
+    setSize();
   };
+  const pace = new Pace([
+    ...[1.5, 1].filter((lower) => lower < ratio).map(sharpen),
+    () => void (contactShading.enabled = false),
+    () => {
+      sun.shadow.mapSize.setScalar(SOFTER_SHADOWS);
+      sun.shadow.map?.dispose();
+      sun.shadow.map = null;
+    },
+  ]);
 
   const raycaster = new Raycaster();
   return {
@@ -165,7 +168,7 @@ export function createStage(container: HTMLElement): Stage {
     },
     render: (seconds) => {
       controls.update();
-      keepPace(seconds);
+      pace.frame(seconds);
       composer.render(seconds);
     },
     onFrame: (draw) => renderer.setAnimationLoop(draw),

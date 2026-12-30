@@ -1,6 +1,6 @@
 import { BODY_WIDTH, type Flat } from "../three/avoidance";
-import { approachOf, type Seat } from "../three/seating";
-import { feetPath, type Floor, outdoors, sittingAt } from "./floor";
+import { approachOf, DISH_AT, type Seat, seatPoint } from "../three/seating";
+import { feetPath, type Floor, outdoors } from "./floor";
 import { DOOR, type Layout, type Piece, type PieceType } from "./layout";
 import { ROLES, type StaffMember } from "./staff";
 import { apart } from "./walking";
@@ -22,6 +22,8 @@ interface Bench {
   centre: Flat;
   /** Where whoever works at it stands. */
   at: Flat;
+  /** Where on the worktop a dish waits to be picked up. */
+  counter: Flat;
   /** Where a waiter stands to pick up what is made. */
   pickup: Flat;
 }
@@ -42,6 +44,14 @@ export interface Spots extends ServiceSpots {
   rests: ReadonlyMap<number, Flat>;
   /** Where guests wait for a seat, nearest the door first. */
   queue: readonly Flat[];
+}
+
+/** A clear part of the worktop of either kind of bench, as they stand unturned. */
+const COUNTER: Flat = { x: -0.3, z: 0.2 };
+
+function counterOf({ c, r, rot }: Piece): Flat {
+  const turn = (rot * Math.PI) / 2;
+  return { x: c + COUNTER.x * Math.cos(turn) + COUNTER.z * Math.sin(turn), z: r - COUNTER.x * Math.sin(turn) + COUNTER.z * Math.cos(turn) };
 }
 
 const centreOf = ({ c, r }: Piece): Flat => ({ x: c, z: r });
@@ -87,14 +97,15 @@ function standing(layout: Layout, floor: Floor) {
 export function findServiceSpots(layout: Layout, floor: Floor, { nearest, reachable } = standing(layout, floor)): ServiceSpots {
   const service = new Map<number, Flat>();
   for (const seat of floor.seats) {
-    const spot = nearest(sittingAt(seat), reachable);
+    const spot = nearest(seatPoint(seat, DISH_AT), reachable);
     if (spot) service.set(seat.id, spot);
   }
   const seats = floor.seats.filter(({ id }) => service.has(id));
   const benches = floor.stations.flatMap(({ id, at }): Bench[] => {
     const piece = layout.pieces.find((other) => other.id === id)!;
-    const pickup = nearest(at, reachable);
-    return pickup ? [{ id, type: piece.type, centre: centreOf(piece), at, pickup }] : [];
+    const counter = counterOf(piece);
+    const pickup = nearest(counter, reachable);
+    return pickup ? [{ id, type: piece.type, centre: centreOf(piece), at, counter, pickup }] : [];
   });
   return { seats, service, benches };
 }

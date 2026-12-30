@@ -12,7 +12,7 @@ const HEADWAY = 0.05;
 const RETREAT = 0.9;
 const RETREAT_DIRECTIONS = 16;
 
-interface ShownPose {
+export interface ShownPose {
   clip: string;
   cycle: number;
   /** Distance covered, when the clip is a walk paced by it. */
@@ -60,8 +60,8 @@ function easeToward(yaw: number, heading: number, seconds: number): number {
   return turnToward(yaw, heading, TURN_SPEED * seconds * Math.min(1, turn));
 }
 
-export function stand({ pose: { clip, cycle } }: Walker, seconds: number): ShownPose {
-  return { clip: "idle", cycle: (clip === "idle" ? cycle : 0) + seconds / IDLE_SECONDS };
+export function stand({ pose: { clip, cycle } }: Walker, seconds: number, standing: "idle" | "hold" = "idle"): ShownPose {
+  return { clip: standing, cycle: (clip === standing ? cycle : 0) + seconds / IDLE_SECONDS };
 }
 
 /** Somewhere close by with more room between them and everyone near. */
@@ -99,19 +99,21 @@ interface Surroundings {
   speed: number;
   /** Whether someone has to stop and let others by before moving there. */
   heldBack?: (to: Flat) => boolean;
+  /** Whether they have a dish in their hands. */
+  carrying?: boolean;
 }
 
 /** One step of a journey. There is no journey left once they arrive. */
 export function walkOn<W extends Walker>(
   walker: W,
   before: Journey,
-  { floor, others, seconds, speed, heldBack }: Surroundings,
+  { floor, others, seconds, speed, heldBack, carrying = false }: Surroundings,
 ): { walker: W; journey?: Journey } {
   const { position } = walker;
   const { route, progress, retreating } = replan(before, position, others, floor);
   const [goal, ...rest] = route;
   const stuck = progress.stuck + seconds;
-  const waiting = (next: Progress) => ({ walker: { ...walker, pose: stand(walker, seconds) }, journey: { route, progress: next, retreating } });
+  const waiting = (next: Progress) => ({ walker: { ...walker, pose: stand(walker, seconds, carrying ? "hold" : "idle") }, journey: { route, progress: next, retreating } });
   if (progress.wait > seconds) return waiting({ ...progress, stuck, wait: progress.wait - seconds });
 
   const to = steer({
@@ -128,7 +130,7 @@ export function walkOn<W extends Walker>(
   if (heldBack?.(to)) return waiting(FRESH);
 
   const covered = apart(position, to);
-  const pose = { clip: "walk", cycle: 0, walked: (walker.pose.walked ?? 0) + covered };
+  const pose = { clip: carrying ? "carry" : "walk", cycle: 0, walked: (walker.pose.walked ?? 0) + covered };
   const yaw = covered > 0 ? easeToward(walker.yaw, yawTowards(position, to), seconds) : walker.yaw;
   const moved = { ...walker, position: to, yaw, pose };
   if (to.x === goal.x && to.z === goal.z) return { walker: moved, journey: rest.length > 0 ? setOff(rest) : undefined };

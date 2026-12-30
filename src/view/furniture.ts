@@ -6,7 +6,8 @@ import { addMug, ball, cylinder, disc, Kit, lathe, ring, roundedBox, tube } from
 
 const QUARTER = Math.PI / 2;
 /** The height of a bench's worktop. */
-const TOP = 0.843;
+export const WORKTOP = 0.843;
+const TOP = WORKTOP;
 
 function table(kit: Kit): void {
   kit.add(M.marble, disc(0.46, 0.04, 0.016), { at: [0, 0.622, 0] });

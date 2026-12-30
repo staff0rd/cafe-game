@@ -1,6 +1,7 @@
 import { Vector3 } from "three";
 import { describe, expect, it } from "vitest";
-import { applyPose, blendPose, clipPose, findClip, SCOOT_DISTANCE, scootTravel, strideLength } from "./animation";
+import { clipPose, findClip, SCOOT_DISTANCE, scootTravel, strideLength } from "./animation";
+import { applyPose, blendPose } from "./pose";
 import { bodyShape, BONES, createRig, DEFAULT_BODY_PARAMS, type Rig, SIDES } from "./rig";
 
 const walk = findClip("walk");

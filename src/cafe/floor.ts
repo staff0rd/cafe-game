@@ -7,6 +7,8 @@ const BODY_RADIUS = BODY_WIDTH / 2;
 /** Slightly less than the room someone leaves behind a chair they are pulling out. */
 const CHAIR_GAP = 0.28;
 const FRAME = 0.05;
+/** How far from the middle of a bench someone stands to work at it, close enough to reach what is on it. */
+const AT_BENCH = 0.71;
 const STEP = 0.04;
 /** Where the walking line along the pavement beside the left wall runs. */
 const PATH_X = -1.08;
@@ -120,7 +122,7 @@ function obstacleFor(layout: Layout, piece: Piece): Obstacle {
 
 /** Everywhere someone's feet go while they use a seat. */
 export const feetPath = (seat: Seat): Flat[] => VISIT_PATH.map((spot) => seatPoint(seat, spot));
-export const sittingAt = (seat: Seat): Flat => seatPoint(seat, { out: FEET_AT, across: 0 });
+const sittingAt = (seat: Seat): Flat => seatPoint(seat, { out: FEET_AT, across: 0 });
 
 /** Where a chair stands at the table it is drawn up to, or undefined when it touches none. */
 export function drawnUp(layout: Pick<Layout, "pieces">, chair: Piece): Pick<Seat, "id" | "centre" | "side"> | undefined {
@@ -182,8 +184,9 @@ export function createFloor(layout: Layout): Floor {
   const stations = layout.pieces.flatMap((piece): Station[] => {
     if (piece.type !== "coffee" && piece.type !== "kitchen") return [];
     const front = tileInFront(piece);
-    const at = { x: front.c, z: front.r };
-    return isInside(layout, front) && open(at) && benchReachable(at) ? [{ id: piece.id, at }] : [];
+    const before = { x: front.c, z: front.r };
+    const at = { x: piece.c + (front.c - piece.c) * AT_BENCH, z: piece.r + (front.r - piece.r) * AT_BENCH };
+    return isInside(layout, front) && open(before) && benchReachable(before) ? [{ id: piece.id, at }] : [];
   });
 
   // Whoever works at a bench stands there all day, so nobody can go through them to a seat.

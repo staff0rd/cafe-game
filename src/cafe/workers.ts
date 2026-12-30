@@ -1,18 +1,26 @@
 import type { Flat } from "../three/avoidance";
-import { DISHES } from "./menu";
+import { DISH_AT, seatPoint } from "../three/seating";
+import { clipSeconds, findClip } from "../scene/animation";
+import { DISHES, type DishId } from "./menu";
 import { changeOrder, finished, type Guest, journeyTo, type Order, othersNear, seatOf, type Shift, type Worker } from "./shift";
 import { assignBenches, type Spots } from "./spots";
 import type { StaffMember } from "./staff";
 import { hasGoods, takeGoods } from "./stock";
+import { routineAt } from "./routine";
 import { stand, STILL, TURN_SPEED, turnToward, walkOn, yawTowards } from "./walking";
 
 const WALK_SPEED = 1.9;
 /** How long a waiter stands to write an order down, pick a dish up and set it down. */
-const PAUSES = { taking: 0.6, fetching: 0.4, serving: 0.5 } as const;
+const PAUSES = {
+  taking: 0.6,
+  fetching: clipSeconds(findClip("pick up")),
+  serving: clipSeconds(findClip("set down")),
+  lettingGo: clipSeconds(findClip("let go")),
+} as const;
+/** What a waiter does with their hands as they stand there. */
+const HANDLING = { fetching: "pick up", serving: "set down", lettingGo: "let go" } as const;
 /** The stage an order is at while someone does each job. */
-const DURING = { making: "making", taking: "asking", fetching: "ready", serving: "carried" } as const satisfies Record<string, Order["stage"]>;
-/** How often someone's hands go back and forth as they work, a second. */
-const WORK_PACE = 0.8;
+const DURING = { making: "making", taking: "asking", fetching: "ready", serving: "carried", lettingGo: "eating" } as const satisfies Record<string, Order["stage"]>;
 
 type JobKind = keyof typeof DURING;
 
@@ -26,7 +34,11 @@ export function startStaff(staff: readonly StaffMember[], { benches, rests }: Sp
   });
 }
 
-const working = (seconds: number) => ({ clip: "reach", cycle: 0.55 - 0.45 * Math.cos(seconds * WORK_PACE * 2 * Math.PI) });
+function workingOn(dish: DishId, elapsed: number): Worker["pose"] {
+  const { bench, making } = DISHES[dish];
+  const { clip, cycle } = routineAt(bench === "coffee" ? "brew" : "cook", elapsed, making);
+  return { clip, cycle };
+}
 
 /** Who has waited longest of the guests whose order is at this stage. */
 function mostPressing(guests: readonly Guest[], stage: Order["stage"], suits: (guest: Guest, order: Order) => boolean): Guest | undefined {
@@ -60,7 +72,7 @@ function make(worker: Worker, shift: Shift): Worker {
   }
   const elapsed = job.elapsed + seconds;
   const { dish } = guests.find(({ id }) => id === job.guest)!.order!;
-  if (elapsed < DISHES[dish].making) return { ...worker, job: { ...job, elapsed }, pose: working(elapsed) };
+  if (elapsed < DISHES[dish].making) return { ...worker, job: { ...job, elapsed }, pose: workingOn(dish, elapsed) };
   changeOrder(shift, job.guest, { stage: "ready" });
   return { ...worker, job: undefined, pose: stand(worker, seconds) };
 }
@@ -69,13 +81,13 @@ function make(worker: Worker, shift: Shift): Worker {
 function placeFor(kind: JobKind, guest: Guest, { spots }: Shift): { spot: Flat; facing: Flat } {
   if (kind === "fetching") {
     const bench = spots.benches.find(({ id }) => id === guest.order!.bench)!;
-    return { spot: bench.pickup, facing: bench.centre };
+    return { spot: bench.pickup, facing: bench.counter };
   }
   const seat = seatOf(guest)!;
-  return { spot: spots.service.get(seat.id)!, facing: guest.position };
+  return { spot: spots.service.get(seat.id)!, facing: kind === "taking" ? guest.position : seatPoint(seat, DISH_AT) };
 }
 
-function startJob(worker: Worker, kind: Exclude<JobKind, "making">, guest: Guest, shift: Shift): Worker {
+function startJob(worker: Worker, kind: "taking" | "fetching" | "serving", guest: Guest, shift: Shift): Worker {
   const journey = journeyTo(shift, worker.position, placeFor(kind, guest, shift).spot);
   return { ...worker, job: { kind, guest: guest.id, elapsed: 0 }, journey };
 }
@@ -100,7 +112,8 @@ function wait(worker: Worker, index: number, shift: Shift): Worker {
 
 function walk(worker: Worker, index: number, shift: Shift): Worker {
   const { floor, seconds } = shift;
-  const { walker, journey } = walkOn(worker, worker.journey!, { floor, others: othersNear(shift, index), seconds, speed: WALK_SPEED });
+  const carrying = worker.job?.kind === "serving";
+  const { walker, journey } = walkOn(worker, worker.journey!, { floor, others: othersNear(shift, index), seconds, speed: WALK_SPEED, carrying });
   return { ...walker, journey };
 }
 
@@ -115,7 +128,8 @@ function serve(worker: Worker, index: number, shift: Shift): Worker {
   const elapsed = job.elapsed + seconds;
   if (elapsed < PAUSES[job.kind]) {
     const yaw = turnToward(busy.yaw, yawTowards(busy.position, placeFor(job.kind, guest, shift).facing), TURN_SPEED * seconds);
-    return { ...busy, yaw, pose: stand(busy, seconds), job: { ...job, elapsed } };
+    const pose = job.kind === "taking" ? stand(busy, seconds) : { clip: HANDLING[job.kind], cycle: elapsed / PAUSES[job.kind] };
+    return { ...busy, yaw, pose, job: { ...job, elapsed } };
   }
   switch (job.kind) {
     case "taking":
@@ -126,6 +140,8 @@ function serve(worker: Worker, index: number, shift: Shift): Worker {
       return startJob(busy, "serving", guest, shift);
     case "serving":
       changeOrder(shift, guest.id, { stage: "eating" });
+      return { ...busy, job: { ...job, kind: "lettingGo", elapsed: 0 } };
+    case "lettingGo":
       return { ...busy, job: undefined };
   }
 }

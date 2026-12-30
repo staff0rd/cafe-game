@@ -23,7 +23,6 @@ async function start(): Promise<void> {
   const marks = new BuildMarks(stage.scene);
   const people = new People(stage.scene);
   const labels = new Labels(byId("labels"), stage.onCanvas);
-  await people.prepare();
 
   let framed = 0;
   builder.onChange(() => {
@@ -35,6 +34,12 @@ async function start(): Promise<void> {
       stage.frame(business.layout);
     }
   });
+  const loading = document.querySelector("#load p")!;
+  await people.prepare(
+    (ready, all) => void (loading.textContent = `Dressing the guests and staff, ${ready + 1} of ${all}`),
+    () => stage.render(0),
+  );
+
   const game = new Game(builder, Date.now);
   keepSaved(game, () => localStorage);
   drawPanels({ header: byId("top"), tabs: byId("tabs"), body: byId("body"), tip: byId("tip"), pick: byId("pick"), floor: stage.canvas }, game);

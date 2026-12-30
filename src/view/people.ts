@@ -2,9 +2,8 @@ import { Group, type Object3D } from "three";
 import type { Day } from "../cafe/day";
 import { type Layout, PAVING, WALL_THICKNESS } from "../cafe/layout";
 import { outdoors } from "../cafe/floor";
-import type { DishId } from "../cafe/menu";
-import type { Guest, Worker } from "../cafe/shift";
-import { type Role, STARTING_STAFF } from "../cafe/staff";
+import type { Worker } from "../cafe/shift";
+import { ROLES, type Role } from "../cafe/staff";
 import { blend, type Walker } from "../cafe/walking";
 import { PART_CATALOG } from "../core/catalog";
 import { pickCatalogCharacter } from "../core/compose";
@@ -14,8 +13,7 @@ import { CharacterFactory } from "../scene/character";
 import type { Flat } from "../three/avoidance";
 import { outfitFor } from "../three/outfit";
 import { PoseLibrary } from "../three/poses";
-import { headingAt, type Seat, seatPoint } from "../three/seating";
-import { foodModel } from "./food";
+import { type Shown, Tableware } from "./tableware";
 
 const VOXEL = 0.017;
 const SCULPT_SEED = 1;
@@ -24,15 +22,11 @@ const FIRST_LOOK = 100;
 
 const STAFF_LOOKS = 5;
 const UNIFORMS: Record<Role, string> = { barista: "#1f5a4c", cook: "#f4ede0", waiter: "#c7472f" };
-/** In front of a waiter's chest, and on the table in front of a guest. */
-const CARRIED = { up: 0.95, ahead: 0.36 };
-const SERVED = { up: 0.662, out: 0.27 };
 
-interface Actor {
+interface Actor extends ReturnType<PoseLibrary["adopt"]> {
   look: string;
   object: Group;
   stride: number;
-  show: (clip: string, cycle: number) => void;
 }
 
 /** The outfits people come in: each of the guests' own, or a uniform on one of a few faces. */
@@ -57,43 +51,35 @@ function groundAt(layout: Layout, position: Flat): number {
   return PAVING.top * (1 - onto);
 }
 
-/** A dish that comes and goes, such as one in a waiter's hands. */
-class Plate {
-  private shown?: { dish: DishId; model: Group };
-
-  constructor(private readonly holder: Object3D) {}
-
-  show(dish: DishId | undefined, place: (model: Group) => void): void {
-    if (this.shown && this.shown.dish !== dish) {
-      this.holder.remove(this.shown.model);
-      this.shown = undefined;
-    }
-    if (!dish || this.shown) return;
-    const model = foodModel(dish);
-    place(model);
-    this.holder.add(model);
-    this.shown = { dish, model };
-  }
-}
-
 /** Dresses the guests and staff and shows them, keeping people who have left to use again. */
 export class People {
   private readonly factory = new CharacterFactory(SCULPT_SEED, VOXEL);
   private readonly poses = new PoseLibrary();
   private readonly spare = new Map<string, Actor[]>();
   private readonly present = new Map<string, Actor>();
-  /** What each person has in their hands, or on the table in front of them. */
-  private readonly plates = new Map<string, Plate>();
+  private readonly tableware: Tableware;
 
-  constructor(private readonly scene: Object3D) {}
+  constructor(private readonly scene: Object3D) {
+    this.tableware = new Tableware(scene);
+  }
 
-  /** Sculpts everyone before the doors open, so nobody stutters into view. */
-  async prepare(): Promise<void> {
-    const looks = [...STARTING_STAFF.map(staffLook), ...Array.from({ length: LOOKS }, (_, look) => guestLook(look))];
-    for (const look of looks) {
+  /** Sculpts everyone who could come or be hired, then draws them and the food once, so nothing stutters into view later. */
+  async prepare(progress: (ready: number, all: number) => void, draw: () => void): Promise<void> {
+    const staff = (Object.keys(ROLES) as Role[]).flatMap((role) => Array.from({ length: STAFF_LOOKS }, (_, look) => staffLook({ role, look })));
+    const looks = [...staff, ...Array.from({ length: LOOKS }, (_, look) => guestLook(look))];
+    const actors: Actor[] = [];
+    for (const [index, look] of looks.entries()) {
+      progress(index, looks.length);
       await new Promise((resolve) => setTimeout(resolve));
-      this.putAway(this.dress(look));
+      const actor = this.dress(look);
+      actor.show("idle", 0);
+      actors.push(actor);
     }
+    const everything = [...actors.map(({ object }) => object), ...Tableware.samples()];
+    this.scene.add(...everything);
+    draw();
+    this.scene.remove(...everything);
+    for (const actor of actors) this.putAway(actor);
   }
 
   /** Shows everyone part-way through a step of a day, and says where the chairs they are using stand. */
@@ -101,37 +87,32 @@ export class People {
     const chairs = new Map<number, number>();
     const [guests, staff] = [day?.guests ?? [], day?.staff ?? []];
     this.clear(new Set([...guests.map(({ id }) => `guest${id}`), ...staff.map(({ id }) => `staff${id}`)]));
-    if (!day) return chairs;
-
+    if (!day) {
+      this.tableware.clear();
+      return chairs;
+    }
+    const eaten = new Map<number, number>();
+    const [seated, working] = [new Map<number, Shown>(), new Map<number, Shown>()];
     for (const guest of guests) {
       const from = before?.guests.find(({ id }) => id === guest.id) ?? guest;
-      this.stand(`guest${guest.id}`, guestLook(guest.look), day.layout, from, guest, t);
-      const { activity, order } = guest;
+      seated.set(guest.id, this.stand(`guest${guest.id}`, guestLook(guest.look), day.layout, from, guest, t));
+      const { activity } = guest;
       if (!("seat" in activity)) continue;
       if (guest.chair !== undefined) chairs.set(activity.seat.id, (from.chair ?? guest.chair) * (1 - t) + guest.chair * t);
-      this.serve(guest, activity.seat, order?.stage === "eating" ? order.dish : undefined);
+      if (activity.kind === "seated") {
+        const was = from.activity.kind === "seated" ? from.activity.eaten : activity.eaten;
+        eaten.set(guest.id, was + (activity.eaten - was) * t);
+      }
     }
     for (const worker of staff) {
       const from = before?.staff.find(({ id }) => id === worker.id) ?? worker;
-      const { object } = this.stand(`staff${worker.id}`, staffLook(worker), day.layout, from, worker, t);
-      const { job } = worker;
-      const carried = job?.kind === "serving" ? guests.find(({ id }) => id === job.guest)?.order : undefined;
-      this.plateOf(`staff${worker.id}`, object).show(carried?.stage === "carried" ? carried.dish : undefined, (model) =>
-        model.position.set(0, CARRIED.up, CARRIED.ahead),
-      );
+      working.set(worker.id, this.stand(`staff${worker.id}`, staffLook(worker), day.layout, from, worker, t));
     }
+    this.tableware.show(day, eaten, seated, working);
     return chairs;
   }
 
-  private serve({ id }: Guest, seat: Seat, dish: DishId | undefined): void {
-    this.plateOf(`guest${id}`, this.scene).show(dish, (model) => {
-      const { x, z } = seatPoint(seat, { out: SERVED.out, across: 0 });
-      model.position.set(x, SERVED.up, z);
-      model.rotation.y = headingAt(seat, { out: 1, across: 0 });
-    });
-  }
-
-  private stand(key: string, look: Look, layout: Layout, from: Walker, to: Walker, t: number): Actor {
+  private stand(key: string, look: Look, layout: Layout, from: Walker, to: Walker, t: number): Shown {
     let actor = this.present.get(key);
     if (!actor) {
       actor = this.spare.get(look.name)?.pop() ?? this.dress(look);
@@ -142,24 +123,16 @@ export class People {
     actor.object.position.set(position.x, groundAt(layout, position), position.z);
     actor.object.rotation.y = yaw;
     actor.show(pose.clip, pose.walked === undefined ? pose.cycle : pose.walked / actor.stride);
-    return actor;
+    return { object: actor.object, pose, hand: actor.hand };
   }
 
   private clear(staying: ReadonlySet<string>): void {
     for (const [key, actor] of this.present) {
       if (staying.has(key)) continue;
-      this.plates.get(key)?.show(undefined, () => {});
-      this.plates.delete(key);
       this.scene.remove(actor.object);
       this.present.delete(key);
       this.putAway(actor);
     }
-  }
-
-  private plateOf(key: string, holder: Object3D): Plate {
-    let plate = this.plates.get(key);
-    if (!plate) this.plates.set(key, (plate = new Plate(holder)));
-    return plate;
   }
 
   private putAway(actor: Actor): void {
@@ -176,6 +149,6 @@ export class People {
     const rig = this.factory.dress(body, parts);
     const object = new Group();
     object.add(rig.root);
-    return { look: name, object, stride: strideLength(rig.shape), show: this.poses.adopt(rig) };
+    return { look: name, object, stride: strideLength(rig.shape), ...this.poses.adopt(rig) };
   }
 }

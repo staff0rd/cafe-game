@@ -75,13 +75,14 @@ describe("createFloor", () => {
     const seats = (...more: Parameters<typeof furnish>) => createFloor(furnish(...wall, ["table", 7, 3], ["chair", 7, 4], ...more)).seats;
     expect(seats()).toHaveLength(1);
     expect(seats(["coffee", 3, 1, 1])).toEqual([]);
-    expect(createFloor(furnish(["coffee", 3, 0], ["table", 3, 3], ["chair", 3, 2])).seats).toEqual([]);
+    // Whoever works there stands close enough to the bench to leave room behind them.
+    expect(createFloor(furnish(["coffee", 3, 0], ["table", 3, 3], ["chair", 3, 2])).seats).toHaveLength(1);
   });
 
   it("offers a place to work only at benches with their front free", () => {
     const stations = (...pieces: Parameters<typeof furnish>) => createFloor(furnish(...pieces)).stations;
-    expect(stations(["coffee", 4, 0])).toEqual([{ id: 1, at: { x: 4, z: 1 } }]);
-    expect(stations(["coffee", 4, 3, 1])).toEqual([{ id: 1, at: { x: 5, z: 3 } }]);
+    expect(stations(["coffee", 4, 0])).toEqual([{ id: 1, at: { x: 4, z: 0.71 } }]);
+    expect(stations(["coffee", 4, 3, 1])).toEqual([{ id: 1, at: { x: 4.71, z: 3 } }]);
     expect(stations(["coffee", 4, 0, 2])).toEqual([]);
     expect(stations(["kitchen", 4, 0], ["plant", 4, 1])).toEqual([]);
   });

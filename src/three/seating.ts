@@ -1,6 +1,7 @@
 import { CatmullRomCurve3, Vector3 } from "three";
 import { clipSeconds, findClip, HAUL_DISTANCE, SCOOT_DISTANCE, scootTravel } from "../scene/animation";
 import { bodyShape, DEFAULT_BODY_PARAMS } from "../scene/rig";
+import { SERVED } from "../scene/service";
 import type { Flat } from "./avoidance";
 
 export const TABLE_RADIUS = 0.46;
@@ -11,6 +12,8 @@ const HIPS_BEHIND_FEET = hip[1] - knee[1];
 /** An occupied chair's centre from the table's centre: near its own tile's centre, drawn up to the table. */
 const CHAIR_AT = 0.76;
 export const FEET_AT = CHAIR_AT - HIPS_BEHIND_FEET;
+/** Where a guest's dish stands on the table. */
+export const DISH_AT: Spot = { out: FEET_AT - SERVED.ahead, across: 0 };
 const PULL = SCOOT_DISTANCE;
 const PULLED_CHAIR = CHAIR_AT + PULL;
 /** Where an empty chair waits, its seat under the table, just clear of the chairs either side. */
