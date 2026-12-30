@@ -625,16 +625,23 @@ dialog .main:not(:focus-visible) {
   .shop {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+  .shop button {
+    padding: 6px 4px;
+  }
+  .shop img {
+    width: 53px;
+    height: 44px;
+  }
   .panel header {
     padding-left: 16px;
   }
   .page {
     padding: 4px 16px 16px;
   }
-  /* Always leaves some of the cafe in view above. */
+  /* Always leaves some of the cafe in view above, with the room drawn higher by src/view/framing.ts. */
   .panel,
   #foot {
-    max-height: min(56dvh, calc(100% - 80px));
+    max-height: min(50dvh, calc(100% - 80px));
   }
   #foot {
     grid-area: 3 / 1;

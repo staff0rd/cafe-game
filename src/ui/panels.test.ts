@@ -104,7 +104,9 @@ describe("opening and closing panels", () => {
     expect(openPanels()).toEqual(["Build"]);
     click(1, 2);
     expect(builder.picked).toBeDefined();
+    button("Turn").focus();
     press("Escape");
+    expect(document.activeElement).toBe(floor);
     expect(builder.picked).toBeUndefined();
     expect(openPanels()).toEqual(["Build"]);
     press("Escape");

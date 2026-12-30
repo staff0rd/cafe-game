@@ -49,6 +49,7 @@ export function addControls(floor: HTMLElement, { tileAt, pieceAt }: Sight, buil
       const busy = builder.held ?? builder.picked;
       builder.cancel();
       if (!busy) closePanel();
+      else if (!builder.locked) floor.focus({ preventScroll: true });
     }
     if (key.toLowerCase() === "r" && (builder.held || builder.picked)) builder.turn();
   });

@@ -4,7 +4,6 @@ import {
   DirectionalLight,
   HalfFloatType,
   HemisphereLight,
-  MathUtils,
   Mesh,
   PCFShadowMap,
   PerspectiveCamera,
@@ -25,6 +24,7 @@ import { GTAOPass } from "three/examples/jsm/postprocessing/GTAOPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import type { Layout } from "../cafe/layout";
+import { fitLens, standBack } from "./framing";
 import { Pace } from "./pace";
 
 const BACKDROP = 0xdc9f7c;
@@ -99,13 +99,9 @@ export function createStage(container: HTMLElement): Stage {
   let ratio = Math.min(2, window.devicePixelRatio);
   let room: Pick<Layout, "cols" | "rows"> | undefined;
 
-  const placeCamera = ({ cols, rows }: Pick<Layout, "cols" | "rows">): void => {
-    const [x, z] = [(cols - 1) / 2, (rows - 1) / 2];
-    controls.target.set(x, 0.5, z);
-    const span = (cols + rows) * 0.74;
-    const tan = Math.tan(MathUtils.degToRad(FIELD_OF_VIEW / 2));
-    const distance = Math.max(span / 2 / (tan * camera.aspect), (span * 0.55 + 2.6) / 2 / tan) * 1.06;
-    camera.position.set(x + distance * 0.6, 0.55 + distance * 0.53, z + distance * 0.6);
+  const placeCamera = (size: Pick<Layout, "cols" | "rows">): void => {
+    const { target, distance } = standBack(camera, size);
+    controls.target.copy(target);
     controls.maxDistance = distance * 1.6;
     controls.update();
   };
@@ -125,8 +121,7 @@ export function createStage(container: HTMLElement): Stage {
     renderer.setSize(width, height);
     composer.setPixelRatio(ratio);
     composer.setSize(width, height);
-    camera.aspect = width / height;
-    camera.updateProjectionMatrix();
+    fitLens(camera, width, height);
   };
   const resize = (): void => {
     setSize();
